@@ -1,0 +1,14 @@
+line-length = 110
+target-version = "py312"
+
+[lint]
+select = ["E", "F", "I", "UP", "B", "ASYNC"]
+# UP042: `(str, Enum)` is kept deliberately — the API contract serialises enum
+# values as plain strings and Python 3.11 must stay supported.
+# UP046/UP047: PEP 695 generics are 3.12+ only.
+# ASYNC240: the PDF generator writes to local disk by design (STORAGE_BACKEND=local).
+ignore = ["B008", "E501", "UP042", "UP046", "UP047", "ASYNC240"]
+
+[lint.per-file-ignores]
+"alembic/*" = ["E", "F"]
+"tests/*" = ["B011"]

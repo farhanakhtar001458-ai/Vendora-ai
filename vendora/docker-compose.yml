@@ -1,0 +1,87 @@
+# Vendora — local development stack (works with zero external accounts)
+#   docker compose up --build
+#   Frontend  http://localhost:3000   Backend http://localhost:8000/docs
+name: vendora-dev
+
+services:
+  db:
+    image: postgres:16-alpine
+    container_name: vendora-db
+    environment:
+      POSTGRES_USER: vendora
+      POSTGRES_PASSWORD: vendora
+      POSTGRES_DB: vendora
+    ports: ["5432:5432"]
+    volumes: ["vendora_pgdata:/var/lib/postgresql/data"]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U vendora -d vendora"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    restart: unless-stopped
+
+  redis:
+    image: redis:7-alpine
+    container_name: vendora-redis
+    command: ["redis-server", "--appendonly", "yes"]
+    ports: ["6379:6379"]
+    volumes: ["vendora_redisdata:/data"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    restart: unless-stopped
+
+  backend:
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+    container_name: vendora-backend
+    env_file: [.env]
+    environment:
+      DATABASE_URL: postgresql+asyncpg://vendora:vendora@db:5432/vendora
+      REDIS_URL: redis://redis:6379/0
+      LOCAL_STORAGE_DIR: /app/var/storage
+      RUN_MIGRATIONS: "true"
+      SEED_ON_START: "true"
+    ports: ["8000:8000"]
+    volumes:
+      - vendora_storage:/app/var/storage
+      - ./backend:/app          # hot reload in dev; remove for prod images
+    depends_on:
+      db: {condition: service_healthy}
+      redis: {condition: service_healthy}
+    command: ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--reload"]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=3).status==200 else 1)"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 20s
+    restart: unless-stopped
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+      target: dev
+      args:
+        NEXT_PUBLIC_API_URL: http://localhost:8000
+    container_name: vendora-frontend
+    environment:
+      NEXT_PUBLIC_API_URL: http://localhost:8000
+      BACKEND_INTERNAL_URL: http://backend:8000
+      WATCHPACK_POLLING: "true"
+    ports: ["3000:3000"]
+    volumes:
+      - ./frontend/src:/app/src
+      - ./frontend/public:/app/public
+    depends_on:
+      backend: {condition: service_started}
+    restart: unless-stopped
+
+volumes:
+  vendora_pgdata:
+  vendora_redisdata:
+  vendora_storage:
