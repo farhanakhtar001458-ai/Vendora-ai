@@ -197,9 +197,13 @@ class RfqVendor(Base):
     vendor: Mapped[Vendor] = relationship(lazy="selectin", overlaps="rfq,rfq_vendors")
 
     __table_args__ = (
-        ForeignKeyConstraint(["rfq_id", "org_id"], ["rfqs.id", "rfqs.org_id"], ondelete="CASCADE"),
         ForeignKeyConstraint(
-            ["vendor_id", "org_id"], ["vendors.id", "vendors.org_id"], ondelete="CASCADE"
+            ["rfq_id", "org_id"], ["rfqs.id", "rfqs.org_id"], ondelete="CASCADE",
+            name="fk_%(table_name)s_rfq_org",
+        ),
+        ForeignKeyConstraint(
+            ["vendor_id", "org_id"], ["vendors.id", "vendors.org_id"], ondelete="CASCADE",
+            name="fk_%(table_name)s_vendor_org",
         ),
         UniqueConstraint("rfq_id", "vendor_id", name="uq_rfq_vendors_rfq_vendor"),
         Index("ix_rfq_vendors_org_id", "org_id"),
@@ -219,6 +223,7 @@ class Quote(Base, TimestampMixin):
     unit_price: Mapped[Decimal] = mapped_column(Numeric(14, 2), nullable=False)
     gst_percent: Mapped[Decimal] = mapped_column(Numeric(5, 2), nullable=False, default=Decimal("18.00"))
     freight_cost: Mapped[Decimal] = mapped_column(Numeric(14, 2), nullable=False, default=Decimal("0.00"))
+    quantity: Mapped[Decimal] = mapped_column(Numeric(14, 3), nullable=False, default=Decimal("1.000"))
     total_landed_cost: Mapped[Decimal] = mapped_column(Numeric(16, 2), nullable=False)
     credit_days: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     delivery_days: Mapped[int] = mapped_column(Integer, nullable=False, default=7)
@@ -240,9 +245,13 @@ class Quote(Base, TimestampMixin):
     vendor: Mapped[Vendor] = relationship(lazy="selectin", overlaps="quotes,rfq")
 
     __table_args__ = (
-        ForeignKeyConstraint(["rfq_id", "org_id"], ["rfqs.id", "rfqs.org_id"], ondelete="CASCADE"),
         ForeignKeyConstraint(
-            ["vendor_id", "org_id"], ["vendors.id", "vendors.org_id"], ondelete="CASCADE"
+            ["rfq_id", "org_id"], ["rfqs.id", "rfqs.org_id"], ondelete="CASCADE",
+            name="fk_%(table_name)s_rfq_org",
+        ),
+        ForeignKeyConstraint(
+            ["vendor_id", "org_id"], ["vendors.id", "vendors.org_id"], ondelete="CASCADE",
+            name="fk_%(table_name)s_vendor_org",
         ),
         UniqueConstraint("id", "org_id", name="uq_quotes_id_org_id"),
         Index("ix_quotes_org_id", "org_id"),
@@ -276,7 +285,10 @@ class NegotiationDraft(Base, TimestampMixin):
 
     __table_args__ = (
         ForeignKeyConstraint(["rfq_id", "org_id"], ["rfqs.id", "rfqs.org_id"], ondelete="CASCADE"),
-        ForeignKeyConstraint(["quote_id", "org_id"], ["quotes.id", "quotes.org_id"], ondelete="CASCADE"),
+        ForeignKeyConstraint(
+            ["quote_id", "org_id"], ["quotes.id", "quotes.org_id"], ondelete="CASCADE",
+            name="fk_%(table_name)s_quote_org",
+        ),
         ForeignKeyConstraint(
             ["vendor_id", "org_id"], ["vendors.id", "vendors.org_id"], ondelete="CASCADE"
         ),
@@ -311,7 +323,8 @@ class PurchaseOrder(Base, TimestampMixin):
     __table_args__ = (
         ForeignKeyConstraint(["rfq_id", "org_id"], ["rfqs.id", "rfqs.org_id"], ondelete="CASCADE"),
         ForeignKeyConstraint(
-            ["winning_quote_id", "org_id"], ["quotes.id", "quotes.org_id"], ondelete="CASCADE"
+            ["winning_quote_id", "org_id"], ["quotes.id", "quotes.org_id"], ondelete="CASCADE",
+            name="fk_%(table_name)s_quote_org",
         ),
         ForeignKeyConstraint(
             ["vendor_id", "org_id"], ["vendors.id", "vendors.org_id"], ondelete="CASCADE"

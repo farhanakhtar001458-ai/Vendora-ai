@@ -199,6 +199,7 @@ async def seed_database(session: AsyncSession, *, with_quotes: bool = True) -> d
                             unit_price=unit_price_d,
                             gst_percent=Decimal(gst),
                             freight_cost=Decimal(freight),
+                            quantity=rfq.quantity,
                             total_landed_cost=landed,
                             credit_days=credit,
                             delivery_days=delivery,
