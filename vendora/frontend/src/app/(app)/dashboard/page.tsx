@@ -28,11 +28,13 @@ import { api } from '@/lib/api';
 import { RFQ_STATUS_LABELS, RFQ_STATUS_STYLES, PO_STATUS_STYLES } from '@/lib/constants';
 import { daysUntil, formatDate, formatMoney, formatPercent, relativeTime } from '@/lib/format';
 import { cn } from '@/lib/cn';
+import { useCapabilities } from '@/lib/useCapabilities';
 import { useSession } from '@/lib/useSession';
 import type { DashboardSummary } from '@/types/api';
 
 export default function DashboardPage() {
   const { user, org } = useSession();
+  const { devSimulator } = useCapabilities();
   const [data, setData] = useState<DashboardSummary | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
@@ -322,7 +324,7 @@ export default function DashboardPage() {
         </div>
       </div>
 
-      {data && data.quotes_received === 0 && data.active_rfqs > 0 ? (
+      {devSimulator && data && data.quotes_received === 0 && data.active_rfqs > 0 ? (
         <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-card border border-accent/20 bg-accent-soft p-4">
           <div className="flex items-start gap-2.5">
             <Sparkles size={16} className="mt-0.5 text-accent" aria-hidden />

@@ -19,6 +19,7 @@ import type {
   NegotiationDraft,
   Organization,
   PurchaseOrder,
+  ApiMeta,
   PurchaseOrderDetail,
   Quote,
   Rfq,
@@ -404,6 +405,9 @@ export const api = {
       method: 'POST',
       body: payload,
     }),
+
+  /* ---- meta ---- */
+  meta: () => request<ApiMeta>('/meta', { auth: false }),
 
   /* ---- health ---- */
   health: () => request<{ status: string; app: string; version: string; env: string }>('/health', { auth: false }),

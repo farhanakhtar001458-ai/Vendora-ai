@@ -36,6 +36,7 @@ import { api, ApiError } from '@/lib/api';
 import { CHANNEL_LABELS, QUOTE_STATUS_STYLES, RFQ_STATUS_LABELS } from '@/lib/constants';
 import { daysUntil, formatDate, formatDateTime, formatMoney, formatNumber, formatPercent, relativeTime } from '@/lib/format';
 import { cn } from '@/lib/cn';
+import { useCapabilities } from '@/lib/useCapabilities';
 import { useSession } from '@/lib/useSession';
 import type {
   Comparison,
@@ -59,13 +60,13 @@ const TONE: Record<string, 'neutral' | 'accent' | 'success' | 'warning' | 'dange
 };
 
 const CLOSED_STATUSES = new Set(['PO_ISSUED', 'CANCELLED', 'CLOSED']);
-const DEMO_MODE = process.env.NEXT_PUBLIC_DEMO_MODE !== 'false';
 
 export default function RfqDetailPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = use(params);
   const router = useRouter();
   const { toast } = useToast();
   const { user, org } = useSession();
+  const { devSimulator } = useCapabilities();
 
   const [detail, setDetail] = useState<RfqDetail | null>(null);
   const [comparison, setComparison] = useState<Comparison | null>(null);
@@ -238,7 +239,7 @@ export default function RfqDetailPage({ params }: { params: Promise<{ id: string
         actions={
           <>
             <StatusPill label={RFQ_STATUS_LABELS[rfq.status]} tone={TONE[rfq.status]} />
-            {DEMO_MODE ? (
+            {devSimulator ? (
               <SimulateVendorReply
                 rfqId={rfq.id}
                 vendors={vendorOptions}
@@ -438,7 +439,7 @@ export default function RfqDetailPage({ params }: { params: Promise<{ id: string
             drafts={drafts}
             currency={currency}
             canDraft={canDraft}
-            devMode={DEMO_MODE}
+            devMode={devSimulator}
             onDraft={setDrafts}
             onSent={(draft) =>
               setDrafts((current) => {

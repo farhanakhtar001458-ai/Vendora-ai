@@ -109,8 +109,13 @@ def _install_error_handlers(app: FastAPI) -> None:
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):  # noqa: ANN201, ARG001
-    for warning in settings.assert_production_safe():
-        logger.warning("production_config_warning: %s", warning)
+    problems = settings.assert_production_safe()
+    if problems:
+        for problem in problems:
+            logger.error("production_config_error: %s", problem)
+        raise RuntimeError(
+            "Refusing to start in production with unsafe configuration: " + "; ".join(problems)
+        )
     if not settings.is_production:
         logger.info(
             "vendora_start env=%s mock_ai=%s mock_external=%s storage=%s",
@@ -141,6 +146,12 @@ def create_app() -> FastAPI:
     )
 
     _install_error_handlers(app)
+
+    if settings.is_production and len(settings.cors_origin_list) != 1:
+        raise RuntimeError(
+            "CORS_ORIGINS must list exactly one origin in production (the web app), got "
+            f"{settings.cors_origin_list}"
+        )
 
     app.add_middleware(RateLimitMiddleware)
     app.add_middleware(RequestContextMiddleware)

@@ -102,6 +102,11 @@ class Settings(BaseSettings):
         return value.strip().lower()
 
     @property
+    def is_https(self) -> bool:
+        """True when the app is served over TLS (drives cookie/HSTS behaviour)."""
+        return self.app_base_url.lower().startswith("https://")
+
+    @property
     def is_production(self) -> bool:
         return self.env.lower() in {"production", "prod"}
 
@@ -128,24 +133,37 @@ class Settings(BaseSettings):
         """Alembic / script friendly sync DSN derived from the async DSN."""
         return self.database_url.replace("+asyncpg", "").replace("+aiosqlite", "")
 
+    #: Configuration that must never reach a production boot.
     def assert_production_safe(self) -> list[str]:
-        """Return configuration warnings that matter for a production boot."""
-        warnings: list[str] = []
+        """Return configuration problems that must block a production boot.
+
+        Anything that would silently weaken security (placeholder signing keys,
+        wildcard CORS, mock integrations, ephemeral storage) is a hard failure:
+        the API refuses to start rather than serving traffic insecurely.
+        """
+        errors: list[str] = []
         if not self.is_production:
-            return warnings
+            return errors
+
         if "change-me" in self.jwt_secret or len(self.jwt_secret) < 32:
-            warnings.append("JWT_SECRET is weak/placeholder in production")
+            errors.append("JWT_SECRET must be set to a random value of at least 32 characters")
+        if not self.is_https or "localhost" in self.frontend_url or "127.0.0.1" in self.frontend_url:
+            errors.append("FRONTEND_URL must be a public https URL")
         if any(o == "*" for o in self.cors_origin_list):
-            warnings.append("CORS_ORIGINS must not be '*' in production")
+            errors.append("CORS_ORIGINS must list explicit origins, never '*'")
+        if self.mock_ai or self.mock_external:
+            errors.append("MOCK_AI and MOCK_EXTERNAL must be false in production")
         if self.storage_backend == "local":
-            warnings.append("STORAGE_BACKEND=local in production (ephemeral disk)")
+            errors.append("STORAGE_BACKEND must be s3 in production (local disk is ephemeral)")
         for name, value in (
             ("WHATSAPP_WEBHOOK_SECRET", self.whatsapp_webhook_secret),
             ("INBOUND_EMAIL_SECRET", self.inbound_email_secret),
         ):
-            if not value or value.startswith("dev-"):
-                warnings.append(f"{name} is a development placeholder")
-        return warnings
+            if not value or value.startswith("dev-") or len(value) < 24:
+                errors.append(f"{name} must be a random value of at least 24 characters")
+        if not (self.resend_api_key or self.smtp_host):
+            errors.append("Configure RESEND_API_KEY or SMTP_HOST to send RFQs in production")
+        return errors
 
 
 @lru_cache

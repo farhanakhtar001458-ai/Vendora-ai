@@ -9,6 +9,7 @@ from sqlalchemy import text
 
 from app.config import settings
 from app.db import SessionLocal
+from app.integrations import email_client
 from app.schemas.common import HealthResponse, MetaResponse, ReadyResponse
 from app.utils import utcnow
 
@@ -68,6 +69,7 @@ async def ready(response: Response) -> ReadyResponse:
 
 @router.get("/api/v1/meta", response_model=MetaResponse)
 async def meta() -> MetaResponse:
+    email_state = await email_client.verify_provider()
     return MetaResponse(
         name=settings.app_name,
         version=settings.api_version,
@@ -81,6 +83,7 @@ async def meta() -> MetaResponse:
             "max_upload_mb": settings.max_upload_mb,
             "approval_workflow": True,
             "negotiation_tones": ["ENGLISH", "HINGLISH"],
+            "email_provider": email_state.get("provider", "none"),
         },
     )
 

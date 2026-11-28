@@ -284,6 +284,23 @@ export interface PurchaseOrderDetail {
   rfq: Rfq;
 }
 
+export interface ApiMeta {
+  name: string;
+  version: string;
+  api_version: string;
+  currency_default: string;
+  features: {
+    mock_ai: boolean;
+    mock_external: boolean;
+    storage_backend: string;
+    dev_simulator: boolean;
+    max_upload_mb: number;
+    approval_workflow: boolean;
+    negotiation_tones: string[];
+    email_provider?: string;
+  };
+}
+
 export interface ListEnvelope<T> {
   items: T[];
   total: number;

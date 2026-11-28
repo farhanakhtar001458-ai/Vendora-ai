@@ -46,6 +46,14 @@ services:
       LOCAL_STORAGE_DIR: /app/var/storage
       RUN_MIGRATIONS: "true"
       SEED_ON_START: "false"
+      # Required secrets: compose refuses to start when any of these is empty,
+      # rather than booting with a development placeholder.
+      JWT_SECRET: ${JWT_SECRET:?set JWT_SECRET (32+ random chars) in .env}
+      WHATSAPP_WEBHOOK_SECRET: ${WHATSAPP_WEBHOOK_SECRET:?set WHATSAPP_WEBHOOK_SECRET in .env}
+      INBOUND_EMAIL_SECRET: ${INBOUND_EMAIL_SECRET:?set INBOUND_EMAIL_SECRET in .env}
+      CORS_ORIGINS: ${PUBLIC_APP_URL:?set PUBLIC_APP_URL (https://app.yourdomain.com)}
+      APP_BASE_URL: ${PUBLIC_API_URL:?set PUBLIC_API_URL (https://api.yourdomain.com)}
+      FRONTEND_URL: ${PUBLIC_APP_URL}
     ports: ["8000:8000"]
     volumes: ["vendora_storage:/app/var/storage"]
     depends_on:
