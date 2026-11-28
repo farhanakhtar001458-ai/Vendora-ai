@@ -1,0 +1,10 @@
+# Vendora TLS reverse proxy — replace the domains, Caddy issues certificates.
+{$VENDORA_APP_DOMAIN:app.vendora.example} {
+	encode zstd gzip
+	reverse_proxy frontend:3000
+}
+
+{$VENDORA_API_DOMAIN:api.vendora.example} {
+	encode zstd gzip
+	reverse_proxy backend:8000
+}
