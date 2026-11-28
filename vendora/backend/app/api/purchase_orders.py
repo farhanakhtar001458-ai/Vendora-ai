@@ -16,10 +16,14 @@ from app.schemas.purchase_order import (
     ApproveRequest,
     PoCancelRequest,
     PoPdfOut,
+    PoQuoteOut,
+    PoRfqOut,
+    PoVendorOut,
     PurchaseOrderCreate,
     PurchaseOrderDetailOut,
     PurchaseOrderOut,
 )
+from app.services.costing import landed_cost_breakdown
 from app.services.errors import bad_request, forbidden, service_unavailable
 from app.services.purchase_order_service import (
     approve_purchase_order,
@@ -29,7 +33,7 @@ from app.services.purchase_order_service import (
     po_pdf_bytes,
     po_to_out,
 )
-from app.services.quote_service import get_quote_for_org, get_rfq_for_org, quote_to_out
+from app.services.quote_service import get_quote_for_org, get_rfq_for_org
 
 router = APIRouter(prefix="/purchase-orders", tags=["purchase-orders"])
 
@@ -152,33 +156,80 @@ async def get_po(
     quote = (await db.execute(select(Quote).where(Quote.id == po.winning_quote_id))).scalar_one_or_none()
     vendor = (await db.execute(select(Vendor).where(Vendor.id == po.vendor_id))).scalar_one_or_none()
     rfq = (await db.execute(select(Rfq).where(Rfq.id == po.rfq_id))).scalar_one_or_none()
+    breakdown = (
+        landed_cost_breakdown(
+            unit_price=quote.unit_price,
+            quantity=quote.quantity,
+            freight_cost=quote.freight_cost,
+            gst_percent=quote.gst_percent,
+        )
+        if quote
+        else None
+    )
     return PurchaseOrderDetailOut(
         po=PurchaseOrderOut(**await _hydrate(db, po)),
-        quote=quote_to_out(quote, vendor=vendor) if quote else {},
-        vendor={
-            "id": str(vendor.id),
-            "company_name": vendor.company_name,
-            "contact_name": vendor.contact_name,
-            "email": vendor.email,
-            "whatsapp_number": vendor.whatsapp_number,
-            "gstin": vendor.gstin,
-            "city": vendor.city,
-            "rating": float(vendor.rating),
-        }
-        if vendor
-        else {},
-        rfq={
-            "id": str(rfq.id),
-            "rfq_code": rfq.rfq_code,
-            "title": rfq.title,
-            "item_name": rfq.item_name,
-            "quantity": float(rfq.quantity),
-            "unit": rfq.unit,
-            "deadline": rfq.deadline.isoformat(),
-            "specs": rfq.specs,
-        }
-        if rfq
-        else {},
+        quote=PoQuoteOut(
+            id=str(quote.id),
+            vendor_id=str(quote.vendor_id),
+            vendor_name=vendor.company_name if vendor else "",
+            unit_price=float(quote.unit_price),
+            gst_percent=float(quote.gst_percent),
+            freight_cost=float(quote.freight_cost),
+            subtotal=float(breakdown.subtotal if breakdown else 0),
+            gst_amount=float(breakdown.gst_amount if breakdown else 0),
+            total_landed_cost=float(quote.total_landed_cost),
+            credit_days=quote.credit_days,
+            delivery_days=quote.delivery_days,
+            validity_date=quote.validity_date.isoformat() if quote.validity_date else None,
+            ai_score=float(quote.ai_score),
+            confidence_score=float(quote.confidence_score),
+            raw_file_name=quote.raw_file_name,
+        )
+        if quote
+        else PoQuoteOut(
+            id="",
+            vendor_id=str(po.vendor_id),
+            vendor_name=vendor.company_name if vendor else "",
+            unit_price=0,
+            gst_percent=0,
+            freight_cost=0,
+            subtotal=0,
+            gst_amount=0,
+            total_landed_cost=0,
+            credit_days=0,
+            delivery_days=0,
+            ai_score=0,
+            confidence_score=0,
+        ),
+        vendor=(
+            PoVendorOut(
+                id=str(vendor.id),
+                company_name=vendor.company_name,
+                contact_name=vendor.contact_name,
+                email=vendor.email,
+                whatsapp_number=vendor.whatsapp_number,
+                gstin=vendor.gstin,
+                city=vendor.city,
+                category=vendor.category,
+                rating=float(vendor.rating),
+            )
+            if vendor
+            else PoVendorOut(id="", company_name="", rating=0.0)
+        ),
+        rfq=(
+            PoRfqOut(
+                id=str(rfq.id),
+                rfq_code=rfq.rfq_code,
+                title=rfq.title,
+                item_name=rfq.item_name,
+                quantity=float(rfq.quantity),
+                unit=rfq.unit,
+                deadline=rfq.deadline.isoformat(),
+                specs=rfq.specs,
+            )
+            if rfq
+            else PoRfqOut(id="", rfq_code="", title="", item_name="", quantity=0.0, unit="", deadline="")
+        ),
     )
 
 

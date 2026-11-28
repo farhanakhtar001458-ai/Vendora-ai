@@ -53,11 +53,56 @@ class PoPdfOut(BaseModel):
     filename: str
 
 
+class PoQuoteOut(BaseModel):
+    """The winning quote as it appears on the purchase order."""
+
+    id: str
+    vendor_id: str
+    vendor_name: str
+    unit_price: float
+    gst_percent: float
+    freight_cost: float
+    subtotal: float
+    gst_amount: float
+    total_landed_cost: float
+    credit_days: int
+    delivery_days: int
+    validity_date: str | None = None
+    ai_score: float
+    confidence_score: float
+    raw_file_name: str | None = None
+
+
+class PoVendorOut(BaseModel):
+    id: str
+    company_name: str
+    contact_name: str | None = None
+    email: str | None = None
+    whatsapp_number: str | None = None
+    gstin: str | None = None
+    city: str | None = None
+    category: str | None = None
+    rating: float
+
+
+class PoRfqOut(BaseModel):
+    id: str
+    rfq_code: str
+    title: str
+    item_name: str
+    quantity: float
+    unit: str
+    deadline: str
+    specs: str | None = None
+
+
 class PurchaseOrderDetailOut(BaseModel):
+    """Typed nested payload — the web client renders all four blocks."""
+
     po: PurchaseOrderOut
-    quote: dict
-    vendor: dict
-    rfq: dict
+    quote: PoQuoteOut
+    vendor: PoVendorOut
+    rfq: PoRfqOut
 
 
 class PoCancelRequest(BaseModel):

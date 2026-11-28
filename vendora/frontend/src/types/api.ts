@@ -121,7 +121,7 @@ export interface Anomaly {
     | 'MISSING_FIELD'
     | 'UNIT_MISMATCH'
     | string;
-  severity: 'danger' | 'warning' | 'info';
+  severity: 'danger' | 'warning';
   message: string;
 }
 
@@ -226,7 +226,6 @@ export interface PurchaseOrder {
   status: PoStatus;
   pdf_storage_key: string | null;
   has_pdf: boolean;
-  notes: string | null;
   approved_by: string | null;
   approved_by_name: string | null;
   approved_at: string | null;
@@ -277,11 +276,52 @@ export interface RfqDetail {
   quotes: Quote[];
 }
 
+export interface PoQuote {
+  id: string;
+  vendor_id: string;
+  vendor_name: string;
+  unit_price: number;
+  gst_percent: number;
+  freight_cost: number;
+  subtotal: number;
+  gst_amount: number;
+  total_landed_cost: number;
+  credit_days: number;
+  delivery_days: number;
+  validity_date: string | null;
+  ai_score: number;
+  confidence_score: number;
+  raw_file_name: string | null;
+}
+
+export interface PoVendor {
+  id: string;
+  company_name: string;
+  contact_name: string | null;
+  email: string | null;
+  whatsapp_number: string | null;
+  gstin: string | null;
+  city: string | null;
+  category: string | null;
+  rating: number;
+}
+
+export interface PoRfq {
+  id: string;
+  rfq_code: string;
+  title: string;
+  item_name: string;
+  quantity: number;
+  unit: string;
+  deadline: string;
+  specs: string | null;
+}
+
 export interface PurchaseOrderDetail {
   po: PurchaseOrder;
-  quote: Quote;
-  vendor: Vendor;
-  rfq: Rfq;
+  quote: PoQuote;
+  vendor: PoVendor;
+  rfq: PoRfq;
 }
 
 export interface ApiMeta {

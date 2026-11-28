@@ -209,7 +209,7 @@ export default function PurchaseOrderPage({ params }: { params: Promise<{ id: st
                     {rfq.specs ? <p className="mt-0.5 line-clamp-2 max-w-md text-[11px] text-ink-muted">{rfq.specs}</p> : null}
                   </td>
                   <td className="num">
-                    {formatNumber(quote.subtotal / Math.max(quote.unit_price, 0.01), 0)} {rfq.unit}
+                    {formatNumber(rfq.quantity, 0)} {rfq.unit}
                   </td>
                   <td className="num">{formatMoney(quote.unit_price, currency, { decimals: 2 })}</td>
                   <td className="num">{formatMoney(quote.subtotal, currency, { decimals: 2 })}</td>
@@ -287,9 +287,6 @@ export default function PurchaseOrderPage({ params }: { params: Promise<{ id: st
                   </div>
                 ) : null}
               </dl>
-              {po.notes ? (
-                <p className="mt-3 border-t border-border pt-2 text-[11px] leading-5 text-ink-secondary">{po.notes}</p>
-              ) : null}
             </SectionCard>
           </div>
         </div>

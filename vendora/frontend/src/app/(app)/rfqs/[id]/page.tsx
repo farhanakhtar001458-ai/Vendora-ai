@@ -365,7 +365,13 @@ export default function RfqDetailPage({ params }: { params: Promise<{ id: string
             {detail && detail.quotes.length > 0 ? (
               <ul className="divide-y divide-border">
                 {detail.quotes.map((quote) => (
-                  <QuoteRow key={quote.id} quote={quote} currency={currency} />
+                  <QuoteRow
+                    key={quote.id}
+                    quote={quote}
+                    currency={currency}
+                    rfqQuantity={rfq.quantity}
+                    rfqUnit={rfq.unit}
+                  />
                 ))}
               </ul>
             ) : (
@@ -596,7 +602,17 @@ function MetaCard({
   );
 }
 
-function QuoteRow({ quote, currency }: { quote: Quote; currency: string }) {
+function QuoteRow({
+  quote,
+  currency,
+  rfqQuantity,
+  rfqUnit,
+}: {
+  quote: Quote;
+  currency: string;
+  rfqQuantity: number;
+  rfqUnit: string;
+}) {
   return (
     <li className="px-5 py-3">
       <div className="flex flex-wrap items-start justify-between gap-2">
@@ -620,7 +636,8 @@ function QuoteRow({ quote, currency }: { quote: Quote; currency: string }) {
             </span>
           </div>
           <p className="vnd-num mt-0.5 text-[11px] text-ink-secondary">
-            {formatMoney(quote.unit_price, currency, { decimals: 2 })} / unit · GST {quote.gst_percent}% · freight{' '}
+            {formatMoney(quote.unit_price, currency, { decimals: 2 })} / {rfqUnit.toLowerCase()} ×{' '}
+            {formatNumber(rfqQuantity, 0)} · GST {quote.gst_percent}% · freight{' '}
             {formatMoney(quote.freight_cost, currency)} · {quote.delivery_days}d delivery · {quote.credit_days}d credit
           </p>
           {quote.anomalies.length > 0 ? (

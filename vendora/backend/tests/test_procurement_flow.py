@@ -239,3 +239,48 @@ async def _assert_escalation_flow(client, buyer_headers, approver_headers, admin
     entry = next(e for e in logs["items"] if e["entity_id"] == po["id"])
     assert entry["metadata"]["threshold_escalation"] is True
     assert entry["metadata"]["approval_threshold"] == 1.0
+
+
+async def test_purchase_order_detail_is_fully_typed(
+    client, buyer_headers, approver_headers, admin_headers, rfq_payload
+):
+    """The detail payload feeds the PO screen — every field it renders must exist."""
+    rfq = (await client.post("/api/v1/rfqs", headers=buyer_headers, json=rfq_payload)).json()
+    quote_payload = {
+        "vendor_id": rfq_payload["vendor_ids"][-1],
+        "unit_price": 80,
+        "gst_percent": 12,
+        "freight_cost": 900,
+        "credit_days": 30,
+        "delivery_days": 6,
+    }
+    quote = (
+        await client.post(f"/api/v1/rfqs/{rfq['id']}/quotes", headers=buyer_headers, json=quote_payload)
+    ).json()
+    po = (
+        await client.post(
+            "/api/v1/purchase-orders",
+            headers=buyer_headers,
+            json={"rfq_id": rfq["id"], "quote_id": quote["id"], "notes": "typed detail"},
+        )
+    ).json()
+
+    response = await client.get(f"/api/v1/purchase-orders/{po['id']}", headers=approver_headers)
+    assert response.status_code == 200
+    detail = response.json()
+
+    # The quote inherits the RFQ quantity (it is authoritative, never inferred).
+    quantity = rfq_payload["quantity"]
+    subtotal = 80 * quantity
+    gst_amount = round((subtotal + 900) * 0.12, 2)
+
+    assert set(detail) == {"po", "quote", "vendor", "rfq"}
+    assert detail["quote"]["subtotal"] == subtotal
+    assert detail["quote"]["gst_amount"] == gst_amount
+    assert detail["quote"]["total_landed_cost"] == round(subtotal + 900 + gst_amount, 2)
+    assert detail["vendor"]["company_name"]
+    assert "category" in detail["vendor"]
+    assert detail["rfq"]["rfq_code"] == rfq["rfq_code"]
+    assert detail["rfq"]["quantity"] == float(quantity)
+    # no `notes` leak: the API contract for PurchaseOrderOut does not expose it
+    assert "notes" not in detail["po"]
