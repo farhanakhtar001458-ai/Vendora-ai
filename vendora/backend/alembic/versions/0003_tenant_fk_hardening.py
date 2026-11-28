@@ -9,17 +9,20 @@ insert, and every query additionally filters on it.
 Revision ID: 0003_tenant_fk
 Revises: 0002_quote_quantity
 """
+
 from __future__ import annotations
 
-from typing import Sequence, Union
+from collections.abc import Sequence
+from typing import Union
 
 import sqlalchemy as sa
+
 from alembic import op
 
 revision: str = "0003_tenant_fk"
-down_revision: Union[str, None] = "0002_quote_quantity"
-branch_labels: Union[str, Sequence[str], None] = None
-depends_on: Union[str, Sequence[str], None] = None
+down_revision: str | None = "0002_quote_quantity"
+branch_labels: str | Sequence[str] | None = None
+depends_on: str | Sequence[str] | None = None
 
 # table -> (child column, referenced table, referenced column)
 _TARGETS: dict[str, list[tuple[str, str]]] = {
@@ -44,8 +47,12 @@ def _drop_matching_fks(table: str) -> None:
         {"table": table},
     ).fetchall()
     for name, definition in rows:
-        if "(rfq_id, org_id)" in definition or "(vendor_id, org_id)" in definition \
-           or "(quote_id, org_id)" in definition or "(winning_quote_id, org_id)" in definition:
+        if (
+            "(rfq_id, org_id)" in definition
+            or "(vendor_id, org_id)" in definition
+            or "(quote_id, org_id)" in definition
+            or "(winning_quote_id, org_id)" in definition
+        ):
             op.drop_constraint(name, table, type_="foreignkey")
 
 

@@ -20,8 +20,10 @@ pytestmark = pytest.mark.unit
 
 def test_landed_cost_formula_matches_contract():
     breakdown = landed_cost_breakdown(
-        unit_price=Decimal("72.50"), quantity=Decimal("1200"),
-        freight_cost=Decimal("1800"), gst_percent=Decimal("18"),
+        unit_price=Decimal("72.50"),
+        quantity=Decimal("1200"),
+        freight_cost=Decimal("1800"),
+        gst_percent=Decimal("18"),
     )
     assert breakdown.subtotal == Decimal("87000.00")
     assert breakdown.taxable_amount == Decimal("88800.00")

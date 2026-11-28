@@ -47,9 +47,7 @@ _EDITABLE_STATUSES = {
 
 def _require_buyer(actor: User) -> None:
     if actor.role.value not in _BUYER_ROLES:
-        raise forbidden(
-            "Only ADMIN or BUYER can create or modify RFQs", code="ROLE_FORBIDDEN"
-        )
+        raise forbidden("Only ADMIN or BUYER can create or modify RFQs", code="ROLE_FORBIDDEN")
 
 
 def _client_ip(request: Request) -> str | None:
@@ -60,9 +58,7 @@ def _client_ip(request: Request) -> str | None:
 
 
 async def _load_rfq(db, *, org_id: uuid.UUID, rfq_id: uuid.UUID) -> Rfq:  # noqa: ANN001
-    rfq = (
-        await db.execute(select(Rfq).where(Rfq.id == rfq_id, Rfq.org_id == org_id))
-    ).scalar_one_or_none()
+    rfq = (await db.execute(select(Rfq).where(Rfq.id == rfq_id, Rfq.org_id == org_id))).scalar_one_or_none()
     if rfq is None:
         raise not_found("RFQ", code="RFQ_NOT_FOUND")
     return rfq
@@ -70,9 +66,7 @@ async def _load_rfq(db, *, org_id: uuid.UUID, rfq_id: uuid.UUID) -> Rfq:  # noqa
 
 async def _rfq_out(db, rfq: Rfq, currency: str) -> RfqOut:  # noqa: ANN001
     vendor_count = (
-        await db.execute(
-            select(func.count()).select_from(RfqVendor).where(RfqVendor.rfq_id == rfq.id)
-        )
+        await db.execute(select(func.count()).select_from(RfqVendor).where(RfqVendor.rfq_id == rfq.id))
     ).scalar_one()
     quotes = (
         await db.execute(
@@ -81,9 +75,7 @@ async def _rfq_out(db, rfq: Rfq, currency: str) -> RfqOut:  # noqa: ANN001
             .where(Quote.rfq_id == rfq.id, Quote.status != QuoteStatus.REJECTED)
         )
     ).one()
-    creator = (
-        await db.execute(select(User.full_name).where(User.id == rfq.created_by))
-    ).scalar_one_or_none()
+    creator = (await db.execute(select(User.full_name).where(User.id == rfq.created_by))).scalar_one_or_none()
     return rfq_service.build_rfq_out(
         rfq,
         vendor_count=int(vendor_count),
@@ -155,8 +147,15 @@ async def create_rfq(
     )
 
     if payload.dispatch_now:
-        await _dispatch(db, organization=organization, rfq=rfq, links=links, actor=actor,
-                        channels=payload.channels, ip_address=_client_ip(request))
+        await _dispatch(
+            db,
+            organization=organization,
+            rfq=rfq,
+            links=links,
+            actor=actor,
+            channels=payload.channels,
+            ip_address=_client_ip(request),
+        )
 
     await db.commit()
     await db.refresh(rfq)
@@ -196,9 +195,7 @@ async def list_rfqs(
             )
         )
 
-    total = (
-        await db.execute(select(func.count()).select_from(Rfq).where(*conditions))
-    ).scalar_one()
+    total = (await db.execute(select(func.count()).select_from(Rfq).where(*conditions))).scalar_one()
     rows = (
         (
             await db.execute(
@@ -253,20 +250,14 @@ async def get_rfq(
     links = list(
         (
             await db.execute(
-                select(RfqVendor)
-                .where(RfqVendor.rfq_id == rfq.id)
-                .order_by(RfqVendor.created_at.asc())
+                select(RfqVendor).where(RfqVendor.rfq_id == rfq.id).order_by(RfqVendor.created_at.asc())
             )
         )
         .scalars()
         .all()
     )
     quotes = list(
-        (
-            await db.execute(
-                select(Quote).where(Quote.rfq_id == rfq.id).order_by(Quote.created_at.asc())
-            )
-        )
+        (await db.execute(select(Quote).where(Quote.rfq_id == rfq.id).order_by(Quote.created_at.asc())))
         .scalars()
         .all()
     )
@@ -291,9 +282,7 @@ async def update_rfq(
     _require_buyer(actor)
     rfq = await _load_rfq(db, org_id=organization.id, rfq_id=rfq_id)
     if rfq.status not in _EDITABLE_STATUSES:
-        raise conflict(
-            f"RFQ in {rfq.status.value} state can no longer be edited", code="RFQ_LOCKED"
-        )
+        raise conflict(f"RFQ in {rfq.status.value} state can no longer be edited", code="RFQ_LOCKED")
 
     changes = payload.model_dump(exclude_unset=True, exclude_none=True)
     vendor_ids = changes.pop("vendor_ids", None)
@@ -308,9 +297,7 @@ async def update_rfq(
         vendors = await rfq_service.ensure_vendor_ids(db, organization.id, vendor_ids)
         existing = {
             link.vendor_id: link
-            for link in (
-                await db.execute(select(RfqVendor).where(RfqVendor.rfq_id == rfq.id))
-            )
+            for link in (await db.execute(select(RfqVendor).where(RfqVendor.rfq_id == rfq.id)))
             .scalars()
             .all()
         }
@@ -330,9 +317,7 @@ async def update_rfq(
                 await db.delete(link)
 
     if channels is not None:
-        for link in (
-            (await db.execute(select(RfqVendor).where(RfqVendor.rfq_id == rfq.id))).scalars().all()
-        ):
+        for link in (await db.execute(select(RfqVendor).where(RfqVendor.rfq_id == rfq.id))).scalars().all():
             if link.dispatch_status == DispatchStatus.PENDING:
                 link.dispatch_channel = channels
 
@@ -364,13 +349,7 @@ async def dispatch_rfq(
     if rfq.status in {RfqStatus.CANCELLED, RfqStatus.CLOSED, RfqStatus.PO_ISSUED}:
         raise conflict("This RFQ can no longer be dispatched", code="RFQ_CLOSED")
 
-    links = list(
-        (
-            await db.execute(select(RfqVendor).where(RfqVendor.rfq_id == rfq.id))
-        )
-        .scalars()
-        .all()
-    )
+    links = list((await db.execute(select(RfqVendor).where(RfqVendor.rfq_id == rfq.id))).scalars().all())
     if payload.vendor_ids:
         wanted = set(payload.vendor_ids)
         links = [link for link in links if link.vendor_id in wanted]
@@ -508,9 +487,7 @@ async def _dispatch_directly(
             except Exception as exc:  # pragma: no cover - provider dependent
                 error = str(exc)[:300]
 
-        await rfq_service.mark_dispatched(
-            link, channel=channel, reference=reference, error=error
-        )
+        await rfq_service.mark_dispatched(link, channel=channel, reference=reference, error=error)
         results.append(
             {
                 "vendor_id": link.vendor_id,
@@ -540,21 +517,21 @@ def _dispatch_message(organization: Organization, rfq: Rfq, vendor: Vendor) -> t
         f"Regards,\nProcurement team · {organization.name}\nPowered by Vendora"
     )
     html = (
-        f"<div style=\"font-family:Inter,Arial,sans-serif;color:#0F172A;max-width:560px\">"
-        f"<p style=\"font-size:13px;color:#475569;margin:0 0 4px\">{organization.name}</p>"
-        f"<h2 style=\"font-size:18px;margin:0 0 16px\">Request for quotation</h2>"
-        f"<table style=\"border:1px solid #E2E8F0;border-radius:8px;width:100%;border-collapse:collapse\">"
-        f"<tr><td style=\"padding:8px 12px;color:#475569;font-size:12px\">RFQ</td>"
+        f'<div style="font-family:Inter,Arial,sans-serif;color:#0F172A;max-width:560px">'
+        f'<p style="font-size:13px;color:#475569;margin:0 0 4px">{organization.name}</p>'
+        f'<h2 style="font-size:18px;margin:0 0 16px">Request for quotation</h2>'
+        f'<table style="border:1px solid #E2E8F0;border-radius:8px;width:100%;border-collapse:collapse">'
+        f'<tr><td style="padding:8px 12px;color:#475569;font-size:12px">RFQ</td>'
         f"<td style=\"padding:8px 12px;font-family:'JetBrains Mono',monospace\">{rfq.rfq_code}</td></tr>"
-        f"<tr><td style=\"padding:8px 12px;color:#475569;font-size:12px\">Item</td>"
-        f"<td style=\"padding:8px 12px\">{rfq.item_name}</td></tr>"
-        f"<tr><td style=\"padding:8px 12px;color:#475569;font-size:12px\">Quantity</td>"
-        f"<td style=\"padding:8px 12px\">{float(rfq.quantity):,.2f} {rfq.unit}</td></tr>"
-        f"<tr><td style=\"padding:8px 12px;color:#475569;font-size:12px\">Deadline</td>"
-        f"<td style=\"padding:8px 12px\">{deadline}</td></tr></table>"
-        f"<p style=\"font-size:13px;line-height:22px\">Reply with unit price, GST %, freight, "
+        f'<tr><td style="padding:8px 12px;color:#475569;font-size:12px">Item</td>'
+        f'<td style="padding:8px 12px">{rfq.item_name}</td></tr>'
+        f'<tr><td style="padding:8px 12px;color:#475569;font-size:12px">Quantity</td>'
+        f'<td style="padding:8px 12px">{float(rfq.quantity):,.2f} {rfq.unit}</td></tr>'
+        f'<tr><td style="padding:8px 12px;color:#475569;font-size:12px">Deadline</td>'
+        f'<td style="padding:8px 12px">{deadline}</td></tr></table>'
+        f'<p style="font-size:13px;line-height:22px">Reply with unit price, GST %, freight, '
         f"credit period and delivery lead time, quoting <strong>{rfq.rfq_code}</strong>.</p>"
-        f"<p style=\"font-size:11px;color:#94A3B8\">Generated via Vendora</p></div>"
+        f'<p style="font-size:11px;color:#94A3B8">Generated via Vendora</p></div>'
     )
     return subject, text, html
 
@@ -627,18 +604,12 @@ async def get_comparison(
 ) -> ComparisonOut:
     rfq = await _load_rfq(db, org_id=organization.id, rfq_id=rfq_id)
     quotes = list(
-        (
-            await db.execute(
-                select(Quote).where(Quote.rfq_id == rfq.id).order_by(Quote.created_at.asc())
-            )
-        )
+        (await db.execute(select(Quote).where(Quote.rfq_id == rfq.id).order_by(Quote.created_at.asc())))
         .scalars()
         .all()
     )
     await scoring_service.recalculate_rfq_scores(db, rfq, quotes)
-    creator = (
-        await db.execute(select(User.full_name).where(User.id == rfq.created_by))
-    ).scalar_one_or_none()
+    creator = (await db.execute(select(User.full_name).where(User.id == rfq.created_by))).scalar_one_or_none()
     comparison = scoring_service.build_comparison_payload(
         rfq, quotes, currency=organization.currency, created_by_name=creator
     )
@@ -661,15 +632,11 @@ async def export_rfq(
 
     rfq = await _load_rfq(db, org_id=organization.id, rfq_id=rfq_id)
     quotes = list(
-        (
-            await db.execute(select(Quote).where(Quote.rfq_id == rfq.id).order_by(Quote.created_at.asc()))
-        )
+        (await db.execute(select(Quote).where(Quote.rfq_id == rfq.id).order_by(Quote.created_at.asc())))
         .scalars()
         .all()
     )
-    creator = (
-        await db.execute(select(User.full_name).where(User.id == rfq.created_by))
-    ).scalar_one_or_none()
+    creator = (await db.execute(select(User.full_name).where(User.id == rfq.created_by))).scalar_one_or_none()
     comparison = scoring_service.build_comparison_payload(
         rfq, quotes, currency=organization.currency, created_by_name=creator
     )

@@ -17,7 +17,6 @@ from sqlalchemy import (
     CheckConstraint,
     Date,
     DateTime,
-    Enum as SAEnum,
     ForeignKey,
     ForeignKeyConstraint,
     Index,
@@ -27,6 +26,9 @@ from sqlalchemy import (
     Text,
     UniqueConstraint,
     func,
+)
+from sqlalchemy import (
+    Enum as SAEnum,
 )
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column, relationship
@@ -83,11 +85,9 @@ class Organization(Base, TimestampMixin):
     currency: Mapped[str] = mapped_column(String(8), nullable=False, default="INR")
     is_active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
 
-    users: Mapped[list["User"]] = relationship(back_populates="organization")
+    users: Mapped[list[User]] = relationship(back_populates="organization")
 
-    __table_args__ = (
-        CheckConstraint("approval_threshold_amount >= 0", name="threshold_non_negative"),
-    )
+    __table_args__ = (CheckConstraint("approval_threshold_amount >= 0", name="threshold_non_negative"),)
 
 
 class User(Base, TimestampMixin):
@@ -145,9 +145,7 @@ class Rfq(Base, TimestampMixin):
     org_id: Mapped[uuid.UUID] = mapped_column(
         ForeignKey("organizations.id", ondelete="CASCADE"), nullable=False
     )
-    created_by: Mapped[uuid.UUID] = mapped_column(
-        ForeignKey("users.id", ondelete="RESTRICT"), nullable=False
-    )
+    created_by: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="RESTRICT"), nullable=False)
     rfq_code: Mapped[str] = mapped_column(String(32), nullable=False)
     title: Mapped[str] = mapped_column(String(200), nullable=False)
     item_name: Mapped[str] = mapped_column(String(200), nullable=False)
@@ -161,10 +159,10 @@ class Rfq(Base, TimestampMixin):
     closed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
     created_by_user: Mapped[User] = relationship(foreign_keys=[created_by], lazy="selectin")
-    rfq_vendors: Mapped[list["RfqVendor"]] = relationship(
+    rfq_vendors: Mapped[list[RfqVendor]] = relationship(
         back_populates="rfq", cascade="all, delete-orphan", lazy="selectin"
     )
-    quotes: Mapped[list["Quote"]] = relationship(back_populates="rfq", lazy="selectin")
+    quotes: Mapped[list[Quote]] = relationship(back_populates="rfq", lazy="selectin")
 
     __table_args__ = (
         UniqueConstraint("org_id", "rfq_code", name="uq_rfqs_org_id_rfq_code"),
@@ -198,11 +196,15 @@ class RfqVendor(Base):
 
     __table_args__ = (
         ForeignKeyConstraint(
-            ["rfq_id", "org_id"], ["rfqs.id", "rfqs.org_id"], ondelete="CASCADE",
+            ["rfq_id", "org_id"],
+            ["rfqs.id", "rfqs.org_id"],
+            ondelete="CASCADE",
             name="fk_%(table_name)s_rfq_org",
         ),
         ForeignKeyConstraint(
-            ["vendor_id", "org_id"], ["vendors.id", "vendors.org_id"], ondelete="CASCADE",
+            ["vendor_id", "org_id"],
+            ["vendors.id", "vendors.org_id"],
+            ondelete="CASCADE",
             name="fk_%(table_name)s_vendor_org",
         ),
         UniqueConstraint("rfq_id", "vendor_id", name="uq_rfq_vendors_rfq_vendor"),
@@ -229,12 +231,8 @@ class Quote(Base, TimestampMixin):
     delivery_days: Mapped[int] = mapped_column(Integer, nullable=False, default=7)
     validity_date: Mapped[date | None] = mapped_column(Date)
     ai_score: Mapped[Decimal] = mapped_column(Numeric(5, 2), nullable=False, default=Decimal("0.00"))
-    confidence_score: Mapped[Decimal] = mapped_column(
-        Numeric(4, 3), nullable=False, default=Decimal("1.000")
-    )
-    anomalies_json: Mapped[list[dict[str, Any]]] = mapped_column(
-        JSONVariant, nullable=False, default=list
-    )
+    confidence_score: Mapped[Decimal] = mapped_column(Numeric(4, 3), nullable=False, default=Decimal("1.000"))
+    anomalies_json: Mapped[list[dict[str, Any]]] = mapped_column(JSONVariant, nullable=False, default=list)
     raw_text: Mapped[str | None] = mapped_column(Text)
     raw_file_key: Mapped[str | None] = mapped_column(String(512))
     raw_file_name: Mapped[str | None] = mapped_column(String(255))
@@ -246,11 +244,15 @@ class Quote(Base, TimestampMixin):
 
     __table_args__ = (
         ForeignKeyConstraint(
-            ["rfq_id", "org_id"], ["rfqs.id", "rfqs.org_id"], ondelete="CASCADE",
+            ["rfq_id", "org_id"],
+            ["rfqs.id", "rfqs.org_id"],
+            ondelete="CASCADE",
             name="fk_%(table_name)s_rfq_org",
         ),
         ForeignKeyConstraint(
-            ["vendor_id", "org_id"], ["vendors.id", "vendors.org_id"], ondelete="CASCADE",
+            ["vendor_id", "org_id"],
+            ["vendors.id", "vendors.org_id"],
+            ondelete="CASCADE",
             name="fk_%(table_name)s_vendor_org",
         ),
         UniqueConstraint("id", "org_id", name="uq_quotes_id_org_id"),
@@ -286,12 +288,12 @@ class NegotiationDraft(Base, TimestampMixin):
     __table_args__ = (
         ForeignKeyConstraint(["rfq_id", "org_id"], ["rfqs.id", "rfqs.org_id"], ondelete="CASCADE"),
         ForeignKeyConstraint(
-            ["quote_id", "org_id"], ["quotes.id", "quotes.org_id"], ondelete="CASCADE",
+            ["quote_id", "org_id"],
+            ["quotes.id", "quotes.org_id"],
+            ondelete="CASCADE",
             name="fk_%(table_name)s_quote_org",
         ),
-        ForeignKeyConstraint(
-            ["vendor_id", "org_id"], ["vendors.id", "vendors.org_id"], ondelete="CASCADE"
-        ),
+        ForeignKeyConstraint(["vendor_id", "org_id"], ["vendors.id", "vendors.org_id"], ondelete="CASCADE"),
         Index("ix_negotiation_drafts_org_id", "org_id"),
         Index("ix_negotiation_drafts_rfq_id", "rfq_id"),
     )
@@ -323,12 +325,12 @@ class PurchaseOrder(Base, TimestampMixin):
     __table_args__ = (
         ForeignKeyConstraint(["rfq_id", "org_id"], ["rfqs.id", "rfqs.org_id"], ondelete="CASCADE"),
         ForeignKeyConstraint(
-            ["winning_quote_id", "org_id"], ["quotes.id", "quotes.org_id"], ondelete="CASCADE",
+            ["winning_quote_id", "org_id"],
+            ["quotes.id", "quotes.org_id"],
+            ondelete="CASCADE",
             name="fk_%(table_name)s_quote_org",
         ),
-        ForeignKeyConstraint(
-            ["vendor_id", "org_id"], ["vendors.id", "vendors.org_id"], ondelete="CASCADE"
-        ),
+        ForeignKeyConstraint(["vendor_id", "org_id"], ["vendors.id", "vendors.org_id"], ondelete="CASCADE"),
         UniqueConstraint("org_id", "po_number", name="uq_purchase_orders_org_id_po_number"),
         Index("ix_purchase_orders_org_id", "org_id"),
         Index("ix_purchase_orders_org_status", "org_id", "status"),

@@ -18,9 +18,7 @@ _BUYER_ROLES = {"ADMIN", "BUYER"}
 
 def _require_buyer(actor) -> None:  # noqa: ANN001 - User row
     if actor.role.value not in _BUYER_ROLES:
-        raise forbidden(
-            "Only ADMIN or BUYER can negotiate with vendors", code="ROLE_FORBIDDEN"
-        )
+        raise forbidden("Only ADMIN or BUYER can negotiate with vendors", code="ROLE_FORBIDDEN")
 
 
 @router.patch("/{draft_id}", response_model=NegotiationDraftOut)
@@ -53,7 +51,9 @@ async def patch_draft(
 
 
 @router.post("/{draft_id}/send", response_model=NegotiationDraftOut)
-async def send(draft_id: uuid.UUID, organization: CurrentOrg, actor: CurrentUser, db: DbSession) -> NegotiationDraftOut:
+async def send(
+    draft_id: uuid.UUID, organization: CurrentOrg, actor: CurrentUser, db: DbSession
+) -> NegotiationDraftOut:
     """Explicit human confirmation — the only path that emits a counter-offer."""
     _require_buyer(actor)
     draft = await get_draft_for_org(db, org_id=organization.id, draft_id=draft_id)

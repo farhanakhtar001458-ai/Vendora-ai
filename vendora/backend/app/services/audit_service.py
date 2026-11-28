@@ -94,9 +94,7 @@ async def list_audit_logs(
     base = _filtered_query(
         org_id, entity_type=entity_type, entity_id=entity_id, action=action, user_id=user_id
     )
-    total = (
-        await db.execute(select(func.count()).select_from(base.subquery()))
-    ).scalar_one()
+    total = (await db.execute(select(func.count()).select_from(base.subquery()))).scalar_one()
 
     stmt = base.order_by(AuditLog.created_at.desc(), AuditLog.id.desc()).limit(limit).offset(offset)
     rows = list((await db.execute(stmt)).scalars().all())
@@ -107,9 +105,7 @@ async def list_audit_logs(
         if user_ids:
             users = (
                 await db.execute(
-                    select(User.id, User.full_name).where(
-                        User.org_id == org_id, User.id.in_(user_ids)
-                    )
+                    select(User.id, User.full_name).where(User.org_id == org_id, User.id.in_(user_ids))
                 )
             ).all()
             user_names = {uid: name for uid, name in users}

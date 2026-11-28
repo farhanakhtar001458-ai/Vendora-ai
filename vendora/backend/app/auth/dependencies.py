@@ -82,13 +82,9 @@ async def get_current_org(
     user: Annotated[User, Depends(get_current_user)],
     db: Annotated[AsyncSession, Depends(get_db)],
 ) -> Organization:
-    org = (
-        await db.execute(select(Organization).where(Organization.id == user.org_id))
-    ).scalar_one_or_none()
+    org = (await db.execute(select(Organization).where(Organization.id == user.org_id))).scalar_one_or_none()
     if org is None or not org.is_active:
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN, detail="Organization is not active"
-        )
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Organization is not active")
     return org
 
 

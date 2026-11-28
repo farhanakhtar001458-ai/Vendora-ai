@@ -16,12 +16,11 @@ from typing import Any
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.enums import DispatchChannel, QuoteStatus, RfqStatus
+from app.enums import AuditAction, DispatchChannel, QuoteStatus
 from app.models import Organization, Quote, Rfq, User, Vendor
 from app.services.costing import compute_landed_cost, landed_cost_breakdown
 from app.services.errors import not_found, service_unavailable, unprocessable
 from app.services.rfq_service import audit_quietly, quote_to_out, refresh_rfq_status, utc_now
-from app.enums import AuditAction
 
 logger = logging.getLogger("vendora.quotes")
 
@@ -33,9 +32,7 @@ _FALLBACK_ANOMALY = {
 
 
 async def get_rfq_for_org(db: AsyncSession, *, org_id: uuid.UUID, rfq_id: uuid.UUID) -> Rfq:
-    rfq = (
-        await db.execute(select(Rfq).where(Rfq.id == rfq_id, Rfq.org_id == org_id))
-    ).scalar_one_or_none()
+    rfq = (await db.execute(select(Rfq).where(Rfq.id == rfq_id, Rfq.org_id == org_id))).scalar_one_or_none()
     if rfq is None:
         raise not_found("RFQ", code="RFQ_NOT_FOUND")
     return rfq
@@ -408,9 +405,7 @@ class _OfflineParsed:
 async def quote_counts_by_rfq(db: AsyncSession, *, org_id: uuid.UUID) -> dict[uuid.UUID, int]:
     rows = (
         await db.execute(
-            select(Quote.rfq_id, func.count())
-            .where(Quote.org_id == org_id)
-            .group_by(Quote.rfq_id)
+            select(Quote.rfq_id, func.count()).where(Quote.org_id == org_id).group_by(Quote.rfq_id)
         )
     ).all()
     return {rfq_id: int(count) for rfq_id, count in rows}

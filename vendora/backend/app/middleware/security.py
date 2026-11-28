@@ -39,9 +39,7 @@ def build_cors_kwargs(config: Settings | None = None) -> dict[str, Any]:
     if not cfg.is_production:
         extra = [o for o in origins if o not in {f"https://{_PREVIEW_PATTERN}", _PREVIEW_PATTERN}]
         kwargs["allow_origins"] = extra
-        kwargs["allow_origin_regex"] = (
-            r"https?://(localhost|127\.0\.0\.1)(:\d+)?|" + _PREVIEW_PATTERN
-        )
+        kwargs["allow_origin_regex"] = r"https?://(localhost|127\.0\.0\.1)(:\d+)?|" + _PREVIEW_PATTERN
     return kwargs
 
 
@@ -54,7 +52,7 @@ def security_headers(is_production: bool | None = None) -> dict[str, str]:
         "Permissions-Policy": "geolocation=(), microphone=(), camera=()",
         "Cross-Origin-Opener-Policy": "same-origin",
     }
-    if (is_production if is_production is not None else settings.is_production):
+    if is_production if is_production is not None else settings.is_production:
         headers["Strict-Transport-Security"] = "max-age=63072000; includeSubDomains"
     return headers
 

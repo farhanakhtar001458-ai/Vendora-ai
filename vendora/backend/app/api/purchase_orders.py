@@ -9,7 +9,7 @@ from fastapi.responses import Response
 from sqlalchemy import func, or_, select
 
 from app.auth.dependencies import CurrentOrg, CurrentUser, DbSession
-from app.enums import AuditAction, PoStatus
+from app.enums import PoStatus
 from app.models import Organization, PurchaseOrder, Quote, Rfq, User, Vendor
 from app.schemas.common import ListEnvelope, page_bounds
 from app.schemas.purchase_order import (
@@ -20,7 +20,7 @@ from app.schemas.purchase_order import (
     PurchaseOrderDetailOut,
     PurchaseOrderOut,
 )
-from app.services.errors import bad_request, forbidden, not_found, service_unavailable
+from app.services.errors import bad_request, forbidden, service_unavailable
 from app.services.purchase_order_service import (
     approve_purchase_order,
     cancel_purchase_order,
@@ -30,7 +30,6 @@ from app.services.purchase_order_service import (
     po_to_out,
 )
 from app.services.quote_service import get_quote_for_org, get_rfq_for_org, quote_to_out
-from app.services.rfq_service import audit_quietly
 
 router = APIRouter(prefix="/purchase-orders", tags=["purchase-orders"])
 
@@ -39,8 +38,10 @@ async def _hydrate(db, po: PurchaseOrder) -> dict:  # noqa: ANN001
     rfq = (await db.execute(select(Rfq).where(Rfq.id == po.rfq_id))).scalar_one_or_none()
     vendor = (await db.execute(select(Vendor).where(Vendor.id == po.vendor_id))).scalar_one_or_none()
     approver = (
-        await db.execute(select(User).where(User.id == po.approved_by))
-    ).scalar_one_or_none() if po.approved_by else None
+        (await db.execute(select(User).where(User.id == po.approved_by))).scalar_one_or_none()
+        if po.approved_by
+        else None
+    )
     return po_to_out(po, rfq=rfq, vendor=vendor, approver=approver)
 
 
@@ -81,9 +82,7 @@ async def list_pos(
         vendor_ids = select(Vendor.id).where(
             Vendor.org_id == organization.id, func.lower(Vendor.company_name).like(term)
         )
-        rfq_ids = select(Rfq.id).where(
-            Rfq.org_id == organization.id, func.lower(Rfq.rfq_code).like(term)
-        )
+        rfq_ids = select(Rfq.id).where(Rfq.org_id == organization.id, func.lower(Rfq.rfq_code).like(term))
         conditions.append(
             or_(
                 func.lower(PurchaseOrder.po_number).like(term),
@@ -109,9 +108,7 @@ async def list_pos(
         .all()
     )
     items = [PurchaseOrderOut(**await _hydrate(db, row)) for row in rows]
-    return ListEnvelope[PurchaseOrderOut](
-        items=items, total=int(total), limit=safe_limit, offset=safe_offset
-    )
+    return ListEnvelope[PurchaseOrderOut](items=items, total=int(total), limit=safe_limit, offset=safe_offset)
 
 
 @router.get("/export")
@@ -136,7 +133,9 @@ async def export_pos(
     )
     payload = [await _hydrate(db, row) for row in rows]
     content, filename, media_type = export_purchase_orders(
-        payload, fmt=format, currency=organization.currency  # type: ignore[arg-type]
+        payload,
+        fmt=format,
+        currency=organization.currency,  # type: ignore[arg-type]
     )
     return Response(
         content=content,
@@ -150,9 +149,7 @@ async def get_po(
     po_id: uuid.UUID, organization: CurrentOrg, _user: CurrentUser, db: DbSession
 ) -> PurchaseOrderDetailOut:
     po = await get_purchase_order_for_org(db, org_id=organization.id, po_id=po_id)
-    quote = (
-        await db.execute(select(Quote).where(Quote.id == po.winning_quote_id))
-    ).scalar_one_or_none()
+    quote = (await db.execute(select(Quote).where(Quote.id == po.winning_quote_id))).scalar_one_or_none()
     vendor = (await db.execute(select(Vendor).where(Vendor.id == po.vendor_id))).scalar_one_or_none()
     rfq = (await db.execute(select(Rfq).where(Rfq.id == po.rfq_id))).scalar_one_or_none()
     return PurchaseOrderDetailOut(
@@ -198,9 +195,7 @@ async def approve(
             "Approval must be explicitly confirmed (confirm: true)", code="CONFIRMATION_REQUIRED"
         )
     po = await get_purchase_order_for_org(db, org_id=organization.id, po_id=po_id)
-    approved = await approve_purchase_order(
-        db, po=po, actor=actor, organization=organization
-    )
+    approved = await approve_purchase_order(db, po=po, actor=actor, organization=organization)
     await db.commit()
     await db.refresh(approved)
     return PurchaseOrderOut(**await _hydrate(db, approved))
@@ -222,9 +217,7 @@ async def cancel(
 
 
 @router.get("/{po_id}/pdf", response_model=PoPdfOut)
-async def pdf_url(
-    po_id: uuid.UUID, organization: CurrentOrg, _user: CurrentUser, db: DbSession
-) -> PoPdfOut:
+async def pdf_url(po_id: uuid.UUID, organization: CurrentOrg, _user: CurrentUser, db: DbSession) -> PoPdfOut:
     po = await get_purchase_order_for_org(db, org_id=organization.id, po_id=po_id)
     if not po.pdf_storage_key:
         raise bad_request("The PO PDF has not been generated yet", code="PDF_NOT_READY")
@@ -242,16 +235,14 @@ async def pdf_url(
 
 
 @router.get("/{po_id}/download")
-async def download_pdf(
-    po_id: uuid.UUID, organization: CurrentOrg, _user: CurrentUser, db: DbSession
-):
+async def download_pdf(po_id: uuid.UUID, organization: CurrentOrg, _user: CurrentUser, db: DbSession):
     po = await get_purchase_order_for_org(db, org_id=organization.id, po_id=po_id)
     if not po.pdf_storage_key:
         raise bad_request("The PO PDF has not been generated yet", code="PDF_NOT_READY")
     organization_row = (
         await db.execute(select(Organization).where(Organization.id == organization.id))
     ).scalar_one()
-    setattr(po, "organization", organization_row)
+    po.organization = organization_row
     pdf_bytes, filename = await po_pdf_bytes(po)
     return Response(
         content=pdf_bytes,

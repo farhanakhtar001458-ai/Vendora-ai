@@ -36,8 +36,9 @@ __all__ = [
 APPROVER_ROLES = {"ADMIN", "APPROVER"}
 
 
-def po_to_out(po: PurchaseOrder, *, rfq: Rfq | None = None, vendor: Vendor | None = None,
-              approver: User | None = None) -> dict:
+def po_to_out(
+    po: PurchaseOrder, *, rfq: Rfq | None = None, vendor: Vendor | None = None, approver: User | None = None
+) -> dict:
     rfq = rfq or getattr(po, "rfq", None)
     vendor = vendor or getattr(po, "vendor", None)
     approver = approver or getattr(po, "approver", None)
@@ -89,14 +90,18 @@ async def create_purchase_order(
         raise bad_request("A rejected quote cannot be approved for a purchase order", code="QUOTE_REJECTED")
 
     existing = (
-        await db.execute(
-            select(PurchaseOrder).where(
-                PurchaseOrder.rfq_id == rfq.id,
-                PurchaseOrder.org_id == rfq.org_id,
-                PurchaseOrder.status != PoStatus.CANCELLED,
+        (
+            await db.execute(
+                select(PurchaseOrder).where(
+                    PurchaseOrder.rfq_id == rfq.id,
+                    PurchaseOrder.org_id == rfq.org_id,
+                    PurchaseOrder.status != PoStatus.CANCELLED,
+                )
             )
         )
-    ).scalars().first()
+        .scalars()
+        .first()
+    )
     if existing is not None:
         raise conflict(
             f"A purchase order ({existing.po_number}) already exists for this RFQ",
@@ -159,9 +164,7 @@ async def approve_purchase_order(
         await db.execute(select(Rfq).where(Rfq.id == po.rfq_id, Rfq.org_id == po.org_id))
     ).scalar_one_or_none()
     quote = (
-        await db.execute(
-            select(Quote).where(Quote.id == po.winning_quote_id, Quote.org_id == po.org_id)
-        )
+        await db.execute(select(Quote).where(Quote.id == po.winning_quote_id, Quote.org_id == po.org_id))
     ).scalar_one_or_none()
     vendor = (
         await db.execute(select(Vendor).where(Vendor.id == po.vendor_id, Vendor.org_id == po.org_id))
@@ -180,9 +183,7 @@ async def approve_purchase_order(
     rfq.status = RfqStatus.PO_ISSUED
     rfq.closed_at = po.approved_at
 
-    threshold_breached = Decimal(str(po.total_amount)) > Decimal(
-        str(organization.approval_threshold_amount)
-    )
+    threshold_breached = Decimal(str(po.total_amount)) > Decimal(str(organization.approval_threshold_amount))
     await audit_quietly(
         db,
         org_id=po.org_id,
@@ -212,8 +213,9 @@ async def approve_purchase_order(
         )
 
     if deliver_to_vendor:
-        await _email_po(po=po, rfq=rfq, vendor=vendor, organization=organization,
-                        pdf_bytes=pdf_bytes, filename=filename)
+        await _email_po(
+            po=po, rfq=rfq, vendor=vendor, organization=organization, pdf_bytes=pdf_bytes, filename=filename
+        )
 
     await db.flush()
     return po
@@ -262,8 +264,13 @@ async def _render_and_store_po(
 
 
 async def _email_po(
-    *, po: PurchaseOrder, rfq: Rfq, vendor: Vendor, organization: Organization,
-    pdf_bytes: bytes, filename: str
+    *,
+    po: PurchaseOrder,
+    rfq: Rfq,
+    vendor: Vendor,
+    organization: Organization,
+    pdf_bytes: bytes,
+    filename: str,
 ) -> None:
     sender = _load("app.integrations.email_client", "send_email")
     if sender is None or not vendor.email:

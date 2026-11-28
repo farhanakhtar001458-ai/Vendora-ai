@@ -131,9 +131,7 @@ def _openai_payload(
     content: list[dict[str, Any]] = [{"type": "text", "text": user_prompt}]
     for image in images or []:
         encoded, mime = _decode_image(image)
-        content.append(
-            {"type": "image_url", "image_url": {"url": f"data:{mime};base64,{encoded}"}}
-        )
+        content.append({"type": "image_url", "image_url": {"url": f"data:{mime};base64,{encoded}"}})
     return {
         "model": model_name(),
         "temperature": 0.1,
@@ -145,8 +143,9 @@ def _openai_payload(
     }
 
 
-async def _call_gemini(client: httpx.AsyncClient, *, system_prompt: str, user_prompt: str,
-                       images: list[tuple[bytes, str]] | None) -> str:
+async def _call_gemini(
+    client: httpx.AsyncClient, *, system_prompt: str, user_prompt: str, images: list[tuple[bytes, str]] | None
+) -> str:
     url = f"{GEMINI_BASE}/{model_name()}:generateContent"
     response = await client.post(
         url,
@@ -160,8 +159,9 @@ async def _call_gemini(client: httpx.AsyncClient, *, system_prompt: str, user_pr
             retryable=True,
         )
     if response.status_code >= 400:
-        raise LLMError(f"Gemini error {response.status_code}: {response.text[:300]}",
-                       status_code=response.status_code)
+        raise LLMError(
+            f"Gemini error {response.status_code}: {response.text[:300]}", status_code=response.status_code
+        )
     data = response.json()
     try:
         parts = data["candidates"][0]["content"]["parts"]
@@ -170,8 +170,9 @@ async def _call_gemini(client: httpx.AsyncClient, *, system_prompt: str, user_pr
         raise LLMError("Gemini returned an unexpected payload") from exc
 
 
-async def _call_openai(client: httpx.AsyncClient, *, system_prompt: str, user_prompt: str,
-                       images: list[tuple[bytes, str]] | None) -> str:
+async def _call_openai(
+    client: httpx.AsyncClient, *, system_prompt: str, user_prompt: str, images: list[tuple[bytes, str]] | None
+) -> str:
     response = await client.post(
         f"{OPENAI_BASE}/chat/completions",
         headers={"Authorization": f"Bearer {settings.openai_api_key}"},
@@ -184,8 +185,9 @@ async def _call_openai(client: httpx.AsyncClient, *, system_prompt: str, user_pr
             retryable=True,
         )
     if response.status_code >= 400:
-        raise LLMError(f"OpenAI error {response.status_code}: {response.text[:300]}",
-                       status_code=response.status_code)
+        raise LLMError(
+            f"OpenAI error {response.status_code}: {response.text[:300]}", status_code=response.status_code
+        )
     data = response.json()
     try:
         return data["choices"][0]["message"]["content"] or ""
@@ -270,9 +272,7 @@ async def health_check() -> dict[str, Any]:
         "provider": provider(),
         "model": model_name(),
         "mock": is_mock_mode(),
-        "configured": bool(
-            settings.gemini_api_key if provider() == "gemini" else settings.openai_api_key
-        ),
+        "configured": bool(settings.gemini_api_key if provider() == "gemini" else settings.openai_api_key),
     }
 
 

@@ -53,9 +53,7 @@ async def list_vendors(
     if category:
         conditions.append(func.lower(Vendor.category) == category.strip().lower())
 
-    total = (
-        await db.execute(select(func.count()).select_from(Vendor).where(*conditions))
-    ).scalar_one()
+    total = (await db.execute(select(func.count()).select_from(Vendor).where(*conditions))).scalar_one()
     rows = (
         (
             await db.execute(
@@ -80,13 +78,17 @@ async def list_vendors(
 @router.get("/categories", response_model=VendorCategories)
 async def list_categories(organization: CurrentOrg, _user: CurrentUser, db: DbSession) -> VendorCategories:
     rows = (
-        await db.execute(
-            select(Vendor.category)
-            .where(Vendor.org_id == organization.id, Vendor.category.is_not(None))
-            .distinct()
-            .order_by(Vendor.category.asc())
+        (
+            await db.execute(
+                select(Vendor.category)
+                .where(Vendor.org_id == organization.id, Vendor.category.is_not(None))
+                .distinct()
+                .order_by(Vendor.category.asc())
+            )
         )
-    ).scalars().all()
+        .scalars()
+        .all()
+    )
     return VendorCategories(items=[r for r in rows if r])
 
 
@@ -146,9 +148,7 @@ async def get_vendor(
     vendor_id: uuid.UUID, organization: CurrentOrg, _user: CurrentUser, db: DbSession
 ) -> VendorOut:
     vendor = (
-        await db.execute(
-            select(Vendor).where(Vendor.id == vendor_id, Vendor.org_id == organization.id)
-        )
+        await db.execute(select(Vendor).where(Vendor.id == vendor_id, Vendor.org_id == organization.id))
     ).scalar_one_or_none()
     if vendor is None:
         raise not_found("Vendor")
@@ -166,9 +166,7 @@ async def update_vendor(
     _assert_can_manage_vendors(actor)
 
     vendor = (
-        await db.execute(
-            select(Vendor).where(Vendor.id == vendor_id, Vendor.org_id == organization.id)
-        )
+        await db.execute(select(Vendor).where(Vendor.id == vendor_id, Vendor.org_id == organization.id))
     ).scalar_one_or_none()
     if vendor is None:
         raise not_found("Vendor")
@@ -205,9 +203,7 @@ async def archive_vendor(
     _assert_can_manage_vendors(actor)
 
     vendor = (
-        await db.execute(
-            select(Vendor).where(Vendor.id == vendor_id, Vendor.org_id == organization.id)
-        )
+        await db.execute(select(Vendor).where(Vendor.id == vendor_id, Vendor.org_id == organization.id))
     ).scalar_one_or_none()
     if vendor is None:
         raise not_found("Vendor")

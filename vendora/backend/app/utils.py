@@ -6,7 +6,7 @@ import re
 import unicodedata
 import uuid
 from datetime import UTC, datetime
-from decimal import Decimal, ROUND_HALF_UP
+from decimal import ROUND_HALF_UP, Decimal
 
 UNSAFE_FILENAME_RE = re.compile(r"[^A-Za-z0-9._-]+")
 

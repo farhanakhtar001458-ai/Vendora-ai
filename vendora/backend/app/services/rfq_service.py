@@ -103,11 +103,7 @@ async def _next_sequence(
     pattern = f"{prefix}-{year}-%"
     for _ in range(RFQ_SEQUENCE_ATTEMPTS):
         latest = (
-            await db.execute(
-                select(func.max(column)).where(
-                    model.org_id == org_id, column.like(pattern)
-                )
-            )
+            await db.execute(select(func.max(column)).where(model.org_id == org_id, column.like(pattern)))
         ).scalar_one_or_none()
         next_number = 1
         if latest:
@@ -118,9 +114,7 @@ async def _next_sequence(
         candidate = f"{prefix}-{year}-{next_number:04d}"
         exists = (
             await db.execute(
-                select(func.count())
-                .select_from(model)
-                .where(model.org_id == org_id, column == candidate)
+                select(func.count()).select_from(model).where(model.org_id == org_id, column == candidate)
             )
         ).scalar_one()
         if not exists:
@@ -153,9 +147,7 @@ async def next_po_number(db: AsyncSession, org_id: uuid.UUID, *, year: int | Non
     )
 
 
-async def ensure_vendor_ids(
-    db: AsyncSession, org_id: uuid.UUID, vendor_ids: list[uuid.UUID]
-) -> list[Vendor]:
+async def ensure_vendor_ids(db: AsyncSession, org_id: uuid.UUID, vendor_ids: list[uuid.UUID]) -> list[Vendor]:
     """Return the org's vendors for `vendor_ids`; 422 when any id is foreign."""
     unique_ids = list(dict.fromkeys(vendor_ids))
     vendors = list(
@@ -192,9 +184,7 @@ async def refresh_rfq_status(db: AsyncSession, rfq: Rfq) -> Rfq:
         return rfq
 
     vendor_count = (
-        await db.execute(
-            select(func.count()).select_from(RfqVendor).where(RfqVendor.rfq_id == rfq.id)
-        )
+        await db.execute(select(func.count()).select_from(RfqVendor).where(RfqVendor.rfq_id == rfq.id))
     ).scalar_one()
     quote_count = (
         await db.execute(
@@ -345,14 +335,10 @@ async def load_rfq_bundle(
     db: AsyncSession, *, org_id: uuid.UUID, rfq_id: uuid.UUID
 ) -> tuple[Rfq, Organization, list[RfqVendor], list[Quote]] | None:
     """Load an RFQ with its org, vendor links and quotes in one place."""
-    rfq = (
-        await db.execute(select(Rfq).where(Rfq.id == rfq_id, Rfq.org_id == org_id))
-    ).scalar_one_or_none()
+    rfq = (await db.execute(select(Rfq).where(Rfq.id == rfq_id, Rfq.org_id == org_id))).scalar_one_or_none()
     if rfq is None:
         return None
-    organization = (
-        await db.execute(select(Organization).where(Organization.id == org_id))
-    ).scalar_one()
+    organization = (await db.execute(select(Organization).where(Organization.id == org_id))).scalar_one()
     links = list(
         (
             await db.execute(

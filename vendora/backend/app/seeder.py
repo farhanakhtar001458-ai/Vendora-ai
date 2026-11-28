@@ -39,14 +39,94 @@ DEMO_USERS = [
 
 VENDOR_SEED = [
     # company, contact, email, whatsapp, gstin, category, city, rating, avg_delivery_days
-    ("Shreeji Metals Pvt Ltd", "Nikhil Patel", "sales@shreejimetals.example", "+919820011001", "27AAACS1111A1Z2", "Raw Material", "Mumbai", "4.6", 6),
-    ("Deccan Steel Traders", "Farhan Qureshi", "quotes@deccansteel.example", "+919820011002", "29AAACD2222B1Z3", "Raw Material", "Bengaluru", "4.1", 9),
-    ("Bharat Alloys & Co", "Meera Deshpande", "info@bharatalloys.example", "+919820011003", "24AAACB3333C1Z4", "Raw Material", "Ahmedabad", "3.8", 12),
-    ("PackWell Industries", "Sanjay Rao", "rnfq@packwell.example", "+919820011004", "33AAACP4444D1Z5", "Packaging", "Chennai", "4.4", 7),
-    ("EcoCarton Solutions", "Divya Nair", "supply@ecocarton.example", "+919820011005", "36AAACE5555E1Z6", "Packaging", "Hyderabad", "4.2", 8),
-    ("TransLink Logistics", "Vikram Sethi", "ops@translink.example", "+919820011006", "07AAACT6666F1Z7", "Services", "Delhi", "3.9", 5),
-    ("Precision Fasteners Ltd", "Anita Kulkarni", "desk@precisionfast.example", "+919820011007", "27AAACF7777G1Z8", "Components", "Pune", "4.7", 10),
-    ("Gujarat Polymers LLP", "Harsh Mehta", "sales@gujpolymers.example", "+919820011008", "24AAACG8888H1Z9", "Raw Material", "Surat", "4.0", 11),
+    (
+        "Shreeji Metals Pvt Ltd",
+        "Nikhil Patel",
+        "sales@shreejimetals.example",
+        "+919820011001",
+        "27AAACS1111A1Z2",
+        "Raw Material",
+        "Mumbai",
+        "4.6",
+        6,
+    ),
+    (
+        "Deccan Steel Traders",
+        "Farhan Qureshi",
+        "quotes@deccansteel.example",
+        "+919820011002",
+        "29AAACD2222B1Z3",
+        "Raw Material",
+        "Bengaluru",
+        "4.1",
+        9,
+    ),
+    (
+        "Bharat Alloys & Co",
+        "Meera Deshpande",
+        "info@bharatalloys.example",
+        "+919820011003",
+        "24AAACB3333C1Z4",
+        "Raw Material",
+        "Ahmedabad",
+        "3.8",
+        12,
+    ),
+    (
+        "PackWell Industries",
+        "Sanjay Rao",
+        "rnfq@packwell.example",
+        "+919820011004",
+        "33AAACP4444D1Z5",
+        "Packaging",
+        "Chennai",
+        "4.4",
+        7,
+    ),
+    (
+        "EcoCarton Solutions",
+        "Divya Nair",
+        "supply@ecocarton.example",
+        "+919820011005",
+        "36AAACE5555E1Z6",
+        "Packaging",
+        "Hyderabad",
+        "4.2",
+        8,
+    ),
+    (
+        "TransLink Logistics",
+        "Vikram Sethi",
+        "ops@translink.example",
+        "+919820011006",
+        "07AAACT6666F1Z7",
+        "Services",
+        "Delhi",
+        "3.9",
+        5,
+    ),
+    (
+        "Precision Fasteners Ltd",
+        "Anita Kulkarni",
+        "desk@precisionfast.example",
+        "+919820011007",
+        "27AAACF7777G1Z8",
+        "Components",
+        "Pune",
+        "4.7",
+        10,
+    ),
+    (
+        "Gujarat Polymers LLP",
+        "Harsh Mehta",
+        "sales@gujpolymers.example",
+        "+919820011008",
+        "24AAACG8888H1Z9",
+        "Raw Material",
+        "Surat",
+        "4.0",
+        11,
+    ),
 ]
 
 RFQ_SEED = [
@@ -62,15 +142,64 @@ RFQ_SEED = [
         "status": RfqStatus.UNDER_REVIEW,
         "vendors": ["Shreeji Metals Pvt Ltd", "Deccan Steel Traders", "Bharat Alloys & Co"],
         "quotes": [
-            ("Shreeji Metals Pvt Ltd", "72.50", "18.00", "1800.00", 15, 7, 0.94,
-             [{"code": "LEAD_TIME_TIGHT", "severity": "warning", "message": "Delivery is 3 days before the deadline"}]),
-            ("Deccan Steel Traders", "68.90", "18.00", "4600.00", 30, 11, 0.91,
-             [{"code": "HIGH_FREIGHT", "severity": "danger", "message": "Freight is 5.6% of subtotal, 25% above the 4.5% category benchmark"},
-              {"code": "LEAD_TIME_TIGHT", "severity": "warning", "message": "Delivery cuts the deadline window to 1 day"}]),
-            ("Bharat Alloys & Co", "79.00", "12.00", "900.00", 21, 14, 0.72,
-             [{"code": "MISSING_GST", "severity": "danger", "message": "GST quoted at 12% but MS angle attracts 18%"},
-              {"code": "OVER_TARGET_BUDGET", "severity": "warning", "message": "Landed cost exceeds the target budget"}],
-             ),
+            (
+                "Shreeji Metals Pvt Ltd",
+                "72.50",
+                "18.00",
+                "1800.00",
+                15,
+                7,
+                0.94,
+                [
+                    {
+                        "code": "LEAD_TIME_TIGHT",
+                        "severity": "warning",
+                        "message": "Delivery is 3 days before the deadline",
+                    }
+                ],
+            ),
+            (
+                "Deccan Steel Traders",
+                "68.90",
+                "18.00",
+                "4600.00",
+                30,
+                11,
+                0.91,
+                [
+                    {
+                        "code": "HIGH_FREIGHT",
+                        "severity": "danger",
+                        "message": "Freight is 5.6% of subtotal, 25% above the 4.5% category benchmark",
+                    },
+                    {
+                        "code": "LEAD_TIME_TIGHT",
+                        "severity": "warning",
+                        "message": "Delivery cuts the deadline window to 1 day",
+                    },
+                ],
+            ),
+            (
+                "Bharat Alloys & Co",
+                "79.00",
+                "12.00",
+                "900.00",
+                21,
+                14,
+                0.72,
+                [
+                    {
+                        "code": "MISSING_GST",
+                        "severity": "danger",
+                        "message": "GST quoted at 12% but MS angle attracts 18%",
+                    },
+                    {
+                        "code": "OVER_TARGET_BUDGET",
+                        "severity": "warning",
+                        "message": "Landed cost exceeds the target budget",
+                    },
+                ],
+            ),
         ],
     },
     {
@@ -146,9 +275,7 @@ async def seed_database(session: AsyncSession, *, with_quotes: bool = True) -> d
     for index, spec in enumerate(RFQ_SEED, start=1):
         code = f"VND-RFQ-{date.today().year}-{index:04d}"
         rfq = (
-            await session.execute(
-                select(Rfq).where(Rfq.org_id == org.id, Rfq.rfq_code == code)
-            )
+            await session.execute(select(Rfq).where(Rfq.org_id == org.id, Rfq.rfq_code == code))
         ).scalar_one_or_none()
         if rfq is None:
             rfq = Rfq(

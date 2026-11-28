@@ -104,7 +104,10 @@ async def test_parse_spreadsheet_and_pdf_documents():
 @pytest.mark.unit
 def test_anomaly_codes_cover_all_paths():
     base = {"unit_price": Decimal("50"), "quantity": Decimal("1200")}
-    codes = lambda parsed: {a["code"] for a in evaluate_anomalies(parsed={**base, **parsed}, rfq=Rfq())}
+
+    def codes(parsed: dict) -> set[str]:
+        return {a["code"] for a in evaluate_anomalies(parsed={**base, **parsed}, rfq=Rfq())}
+
     assert "MISSING_GST" in codes({"gst_percent": None, "freight_cost": 0, "delivery_days": 2})
     assert "HIGH_FREIGHT" in codes({"gst_percent": 18, "freight_cost": 30000, "delivery_days": 2})
     assert "DELIVERY_PAST_DEADLINE" in codes({"gst_percent": 18, "freight_cost": 0, "delivery_days": 40})
@@ -112,9 +115,7 @@ def test_anomaly_codes_cover_all_paths():
     assert "OVER_TARGET_BUDGET" in codes(
         {"unit_price": Decimal("120"), "gst_percent": 18, "freight_cost": 0, "delivery_days": 2}
     )
-    assert "UNIT_MISMATCH" in codes(
-        {"gst_percent": 18, "freight_cost": 0, "delivery_days": 2, "unit": "NOS"}
-    )
+    assert "UNIT_MISMATCH" in codes({"gst_percent": 18, "freight_cost": 0, "delivery_days": 2, "unit": "NOS"})
     assert "MISSING_FIELD" in evaluate_anomalies(parsed={"unit_price": None}, rfq=Rfq())[0]["code"]
 
 
@@ -159,7 +160,9 @@ async def test_mock_mode_uses_no_network(monkeypatch):
         raise AssertionError("network call attempted in MOCK_AI mode")
 
     monkeypatch.setattr(httpx.AsyncClient, "send", forbidden)
-    await parse_quote(raw_text="rate 10 per kg gst 18% freight 100 credit 30 delivery 5", rfq=Rfq(), vendor=Vendor())
+    await parse_quote(
+        raw_text="rate 10 per kg gst 18% freight 100 credit 30 delivery 5", rfq=Rfq(), vendor=Vendor()
+    )
     await draft_counter_offer(rfq=Rfq(), quote=FakeQuote(), vendor=Vendor(), organization=Org())
     assert calls == []
 
@@ -168,8 +171,11 @@ async def test_mock_mode_uses_no_network(monkeypatch):
 @pytest.mark.unit
 async def test_unreadable_document_degrades_gracefully():
     parsed = await parse_quote(
-        file_bytes=b"not a real pdf", filename="broken.pdf", content_type="application/pdf",
-        rfq=Rfq(), vendor=Vendor(),
+        file_bytes=b"not a real pdf",
+        filename="broken.pdf",
+        content_type="application/pdf",
+        rfq=Rfq(),
+        vendor=Vendor(),
     )
     assert isinstance(parsed, ParsedQuote)
     assert parsed.unit_price is None

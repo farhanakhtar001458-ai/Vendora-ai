@@ -51,7 +51,9 @@ def conflict(detail: str, code: str = "CONFLICT") -> VendoraHTTPError:
     return VendoraHTTPError(409, detail, code=code)
 
 
-def unprocessable(detail: str, fields: dict[str, str] | None = None, code: str = "VALIDATION_ERROR") -> VendoraHTTPError:
+def unprocessable(
+    detail: str, fields: dict[str, str] | None = None, code: str = "VALIDATION_ERROR"
+) -> VendoraHTTPError:
     return VendoraHTTPError(422, detail, code=code, fields=fields)
 
 

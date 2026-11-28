@@ -7,7 +7,6 @@ error envelope with `429` + `Retry-After`.
 
 from __future__ import annotations
 
-import json
 import logging
 import time
 from collections import defaultdict
@@ -46,9 +45,7 @@ class _MemoryWindow:
         self._hits[key] = (count, stored_bucket)
         if len(self._hits) > 20_000:  # bound memory on long-running processes
             cutoff = bucket - 2
-            self._hits = defaultdict(
-                lambda: (0, 0), {k: v for k, v in self._hits.items() if v[1] >= cutoff}
-            )
+            self._hits = defaultdict(lambda: (0, 0), {k: v for k, v in self._hits.items() if v[1] >= cutoff})
         return count
 
 

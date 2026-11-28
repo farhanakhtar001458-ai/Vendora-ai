@@ -10,18 +10,18 @@ import logging
 import uuid
 from typing import Any, Literal
 
-from fastapi import APIRouter, Query
+from fastapi import APIRouter
 from pydantic import BaseModel, Field
-from sqlalchemy import func, select
+from sqlalchemy import select
 
 from app.ai import mock_payloads
+from app.auth.dependencies import CurrentOrg, CurrentUser, DbSession
 from app.config import settings
 from app.db import SessionLocal
-from app.services.errors import VendoraHTTPError
-from app.auth.dependencies import CurrentOrg, CurrentUser, DbSession
-from app.enums import AuditAction, DispatchChannel, QuoteStatus, RfqStatus
+from app.enums import AuditAction, DispatchChannel, RfqStatus
 from app.models import Organization, Quote, Rfq, RfqVendor, Vendor
-from app.services import orchestration_service, rfq_service
+from app.services import orchestration_service
+from app.services.errors import VendoraHTTPError
 from app.services.quote_service import quote_to_out
 from app.services.rfq_service import audit_quietly
 
@@ -66,48 +66,36 @@ async def simulate_vendor_reply(
     if rfq is None:
         raise VendoraHTTPError(404, "RFQ not found", code="RFQ_NOT_FOUND")
     if rfq.status in {RfqStatus.CANCELLED, RfqStatus.CLOSED, RfqStatus.PO_ISSUED}:
-        raise VendoraHTTPError(
-            409, "This RFQ is closed — choose an active RFQ", code="RFQ_CLOSED"
-        )
+        raise VendoraHTTPError(409, "This RFQ is closed — choose an active RFQ", code="RFQ_CLOSED")
 
-    links = list(
-        (
-            await db.execute(select(RfqVendor).where(RfqVendor.rfq_id == rfq.id))
-        )
-        .scalars()
-        .all()
-    )
+    links = list((await db.execute(select(RfqVendor).where(RfqVendor.rfq_id == rfq.id))).scalars().all())
     if not links:
         raise VendoraHTTPError(400, "This RFQ has no vendors to reply", code="NO_VENDORS")
 
     quoted_vendor_ids = set(
-        (
-            await db.execute(select(Quote.vendor_id).where(Quote.rfq_id == rfq.id))
-        ).scalars().all()
+        (await db.execute(select(Quote.vendor_id).where(Quote.rfq_id == rfq.id))).scalars().all()
     )
     if payload.vendor_id is not None:
         link = next((item for item in links if item.vendor_id == payload.vendor_id), None)
         if link is None:
-            raise VendoraHTTPError(
-                400, "That vendor is not on this RFQ", code="VENDOR_NOT_ON_RFQ"
-            )
+            raise VendoraHTTPError(400, "That vendor is not on this RFQ", code="VENDOR_NOT_ON_RFQ")
     else:
         link = next((item for item in links if item.vendor_id not in quoted_vendor_ids), links[0])
 
-    vendor = link.vendor or (
-        await db.execute(select(Vendor).where(Vendor.id == link.vendor_id))
-    ).scalar_one()
+    vendor = link.vendor or (await db.execute(select(Vendor).where(Vendor.id == link.vendor_id))).scalar_one()
 
     if payload.text:
         text = payload.text
     else:
-        pool = mock_payloads.samples_for_item(rfq.item_name)
-        if payload.tone == "messy":
-            messy = [s for s in pool if "messy" in s.key]
-            text = (messy or pool)[0].text
-        else:
-            clean = [s for s in pool if "messy" not in s.key and "missing" not in s.key]
-            text = (clean or pool)[0].text
+        # Vary the reply per vendor so a simulated round produces a real spread
+        # instead of identical offers (see mock_payloads.customise_reply).
+        sample = mock_payloads.reply_for_vendor(
+            rfq.item_name,
+            vendor_name=vendor.company_name,
+            tone=payload.tone,
+            signature=str(rfq.id),
+        )
+        text = sample.text
 
     before = await orchestration_service.build_comparison(db, rfq=rfq)
 
@@ -170,9 +158,7 @@ async def pipeline(
 ) -> dict[str, Any]:
     """Inspect the pipeline state of one RFQ (dev only)."""
     _guard()
-    rfq = await orchestration_service.load_rfq_for_org(
-        db, org_id=organization.id, rfq_id=rfq_id
-    )
+    rfq = await orchestration_service.load_rfq_for_org(db, org_id=organization.id, rfq_id=rfq_id)
     return await orchestration_service.pipeline_snapshot(db, rfq=rfq)
 
 

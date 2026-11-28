@@ -9,7 +9,6 @@ from __future__ import annotations
 import logging
 import secrets
 import uuid
-from typing import Annotated
 
 from fastapi import APIRouter, Request, Response, status
 from sqlalchemy import func, select
@@ -287,10 +286,10 @@ async def update_organization(
 @org_router.get("/users", response_model=list[UserOut])
 async def list_users(organization: CurrentOrg, db: DbSession) -> list[UserOut]:
     rows = (
-        await db.execute(
-            select(User).where(User.org_id == organization.id).order_by(User.created_at.asc())
-        )
-    ).scalars().all()
+        (await db.execute(select(User).where(User.org_id == organization.id).order_by(User.created_at.asc())))
+        .scalars()
+        .all()
+    )
     return [UserOut.model_validate(row) for row in rows]
 
 
@@ -381,7 +380,7 @@ async def update_user(
             )
         ).scalar_one()
         if active_admins <= 1:
-                raise conflict("The organization must keep at least one active ADMIN", code="LAST_ADMIN")
+            raise conflict("The organization must keep at least one active ADMIN", code="LAST_ADMIN")
 
     for field, value in changes.items():
         setattr(target, field, value)

@@ -43,7 +43,7 @@ class RfqCreate(BaseModel):
         return value
 
     @model_validator(mode="after")
-    def _unique_vendors(self) -> "RfqCreate":
+    def _unique_vendors(self) -> RfqCreate:
         if len(set(self.vendor_ids)) != len(self.vendor_ids):
             raise ValueError("vendor_ids must be unique")
         return self

@@ -50,7 +50,7 @@ NEGOTIATION_SYSTEM_PROMPT = (
     "4. Keep it under 160 words, warm and professional, no pressure tactics.\n"
     "5. For HINGLISH, write natural conversational Hindi-English (Devanagari is "
     "not required; Roman script is preferred) — respectful, business-like.\n"
-    "6. Return JSON: {\"subject\": string, \"body\": string, \"target_unit_price\": number}."
+    '6. Return JSON: {"subject": string, "body": string, "target_unit_price": number}.'
 )
 
 
@@ -73,7 +73,7 @@ def quote_user_prompt(
         f"- Target budget: {target_budget if target_budget is not None else 'not disclosed'}\n"
         f"- Vendor: {vendor_name}\n"
         f"- Source: {source_kind}\n\n"
-        f"Vendor document text:\n\"\"\"\n{content[:12000]}\n\"\"\"\n\n"
+        f'Vendor document text:\n"""\n{content[:12000]}\n"""\n\n'
         f"Extract the commercial terms as JSON."
     )
 

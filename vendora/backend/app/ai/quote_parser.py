@@ -41,7 +41,10 @@ _AMOUNT = r"(\d[\d,]*(?:\.\d+)?)"
 _CURRENCY = r"(?:rs\.?|inr|₹|rupees)?\s*"
 
 _PRICE_PATTERNS = [
-    re.compile(rf"{_CURRENCY}{_AMOUNT}\s*(?:/|per)\s*(?:kg|nos|pcs|pc|unit|carton|box|mt|litre|ltr|mtr|set|roll|bag)\b", re.IGNORECASE),
+    re.compile(
+        rf"{_CURRENCY}{_AMOUNT}\s*(?:/|per)\s*(?:kg|nos|pcs|pc|unit|carton|box|mt|litre|ltr|mtr|set|roll|bag)\b",
+        re.IGNORECASE,
+    ),
     re.compile(rf"(?:unit\s*price|rate|price|basic)\s*[:\-]?\s*{_CURRENCY}{_AMOUNT}", re.IGNORECASE),
 ]
 # A number immediately followed by these words is a timeline, not a price.
@@ -63,21 +66,36 @@ _CREDIT_PATTERNS = [
     re.compile(r"(\d{1,3})\s*(?:days?|din)\s+(?:ka|ki|ke)\b", re.IGNORECASE),
 ]
 _DELIVERY_PATTERNS = [
-    re.compile(r"delivery\s*(?:in|within)?\s*[:\-]?\s*(\d{1,3})\s*(?:days?|din|working\s*days?)", re.IGNORECASE),
+    re.compile(
+        r"delivery\s*(?:in|within)?\s*[:\-]?\s*(\d{1,3})\s*(?:days?|din|working\s*days?)", re.IGNORECASE
+    ),
     re.compile(r"(\d{1,3})\s*(?:days?|din)\s*(?:me|mein)\b", re.IGNORECASE),
     re.compile(r"(\d{1,3})\s*(?:days?|din)\s*(?:delivery|dispatch)", re.IGNORECASE),
 ]
 _VALIDITY_PATTERNS = [
     re.compile(r"valid(?:ity)?\s*(?:for|upto|until)?\s*[:\-]?\s*(\d{1,3})\s*(?:days?|din)", re.IGNORECASE),
-    re.compile(r"valid\s*(?:till|until)\s*[:\-]?\s*(\d{1,2}[\/\-][A-Za-z]{3}[\/\-]\d{2,4}|\d{1,2}[\/\-]\d{1,2}[\/\-]\d{2,4})", re.IGNORECASE),
+    re.compile(
+        r"valid\s*(?:till|until)\s*[:\-]?\s*(\d{1,2}[\/\-][A-Za-z]{3}[\/\-]\d{2,4}|\d{1,2}[\/\-]\d{1,2}[\/\-]\d{2,4})",
+        re.IGNORECASE,
+    ),
 ]
 _QTY_PATTERNS = [
     re.compile(r"(?:quantity|qty)\s*[:\-]?\s*(\d[\d,]*(?:\.\d+)?)\s*([A-Za-z]{1,6})?", re.IGNORECASE),
     re.compile(r"(\d[\d,]*(?:\.\d+)?)\s*(kg|nos|pcs|mt|cartons?|boxes|litres?|ltr)\b", re.IGNORECASE),
 ]
 _MONTHS = {
-    "jan": 1, "feb": 2, "mar": 3, "apr": 4, "may": 5, "jun": 6,
-    "jul": 7, "aug": 8, "sep": 9, "oct": 10, "nov": 11, "dec": 12,
+    "jan": 1,
+    "feb": 2,
+    "mar": 3,
+    "apr": 4,
+    "may": 5,
+    "jun": 6,
+    "jul": 7,
+    "aug": 8,
+    "sep": 9,
+    "oct": 10,
+    "nov": 11,
+    "dec": 12,
 }
 
 
@@ -124,7 +142,9 @@ def _to_decimal(value: Any) -> Decimal | None:
         return None
 
 
-def _first_amount(patterns: list[re.Pattern[str]], text: str, *, max_value: float | None = None) -> Decimal | None:
+def _first_amount(
+    patterns: list[re.Pattern[str]], text: str, *, max_value: float | None = None
+) -> Decimal | None:
     for pattern in patterns:
         for match in pattern.finditer(text):
             value = _to_decimal(match.group(1))
@@ -132,7 +152,9 @@ def _first_amount(patterns: list[re.Pattern[str]], text: str, *, max_value: floa
                 continue
             if max_value is not None and float(value) > max_value:
                 continue
-            if pattern.groups >= 1 and _TIMELINE_AHEAD.match(text[match.end(1) if match.lastindex else match.end() :]):
+            if pattern.groups >= 1 and _TIMELINE_AHEAD.match(
+                text[match.end(1) if match.lastindex else match.end() :]
+            ):
                 continue
             return value
     return None
@@ -454,10 +476,14 @@ def _table_extract(text: str) -> dict[str, Any]:
         result["freight_cost"] = _to_decimal(value_at(freight_col))
     credit_col = column("credit", "payment")
     if credit_col is not None:
-        result["credit_days"] = _first_int([re.compile(r"(\d{1,3})")], str(value_at(credit_col) or ""), upper=365)
+        result["credit_days"] = _first_int(
+            [re.compile(r"(\d{1,3})")], str(value_at(credit_col) or ""), upper=365
+        )
     delivery_col = column("delivery", "lead")
     if delivery_col is not None:
-        result["delivery_days"] = _first_int([re.compile(r"(\d{1,3})")], str(value_at(delivery_col) or ""), upper=180)
+        result["delivery_days"] = _first_int(
+            [re.compile(r"(\d{1,3})")], str(value_at(delivery_col) or ""), upper=180
+        )
     return {key: value for key, value in result.items() if value is not None}
 
 
@@ -541,9 +567,7 @@ def evaluate_anomalies(
             {
                 "code": "MISSING_GST",
                 "severity": "danger",
-                "message": (
-                    f"Vendor quoted {gst}% GST but {int(gst_expected)}% applies to this item class"
-                ),
+                "message": (f"Vendor quoted {gst}% GST but {int(gst_expected)}% applies to this item class"),
             }
         )
 
@@ -571,8 +595,7 @@ def evaluate_anomalies(
                         "code": "DELIVERY_PAST_DEADLINE",
                         "severity": "danger",
                         "message": (
-                            f"Delivery in {delivery_int} days misses the deadline "
-                            f"({remaining} days left)"
+                            f"Delivery in {delivery_int} days misses the deadline ({remaining} days left)"
                         ),
                     }
                 )
@@ -589,8 +612,10 @@ def evaluate_anomalies(
                 )
 
     target_budget = _to_decimal(getattr(rfq, "target_budget", None))
-    if target_budget and target_budget > 0 and subtotal > target_budget * (
-        Decimal("1") + OVER_BUDGET_TOLERANCE
+    if (
+        target_budget
+        and target_budget > 0
+        and subtotal > target_budget * (Decimal("1") + OVER_BUDGET_TOLERANCE)
     ):
         over = ((subtotal / target_budget - 1) * 100).quantize(Decimal("0.1"))
         anomalies.append(
@@ -730,7 +755,9 @@ async def parse_quote(
                     source_kind=source_kind,
                     content=text,
                 ),
-                images=[(file_bytes, content_type or "image/png")] if source_kind == "image" and file_bytes else None,
+                images=[(file_bytes, content_type or "image/png")]
+                if source_kind == "image" and file_bytes
+                else None,
                 schema_hint=QUOTE_SCHEMA,
                 mock_payload=mock,
             )
@@ -809,9 +836,7 @@ async def parse_quote(
         llm_price=unit_price if model_fields else None,
         anomalies=anomalies,
     )
-    if confidence < Decimal("0.600") and not any(
-        a["code"] == "LOW_CONFIDENCE" for a in anomalies
-    ):
+    if confidence < Decimal("0.600") and not any(a["code"] == "LOW_CONFIDENCE" for a in anomalies):
         anomalies.append(
             {
                 "code": "LOW_CONFIDENCE",

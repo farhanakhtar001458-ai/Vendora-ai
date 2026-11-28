@@ -226,6 +226,7 @@ export interface PurchaseOrder {
   status: PoStatus;
   pdf_storage_key: string | null;
   has_pdf: boolean;
+  notes: string | null;
   approved_by: string | null;
   approved_by_name: string | null;
   approved_at: string | null;

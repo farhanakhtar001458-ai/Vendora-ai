@@ -16,7 +16,7 @@ from pathlib import Path
 from typing import Any
 
 from reportlab.lib import colors
-from reportlab.lib.enums import TA_LEFT, TA_RIGHT
+from reportlab.lib.enums import TA_RIGHT
 from reportlab.lib.pagesizes import A4
 from reportlab.lib.styles import ParagraphStyle, getSampleStyleSheet
 from reportlab.lib.units import mm
@@ -49,48 +49,96 @@ def _styles() -> dict[str, ParagraphStyle]:
     base = getSampleStyleSheet()
     return {
         "brand": ParagraphStyle(
-            "VendoraBrand", parent=base["Normal"], fontName="Helvetica-Bold",
-            fontSize=15, textColor=colors.white, leading=18,
+            "VendoraBrand",
+            parent=base["Normal"],
+            fontName="Helvetica-Bold",
+            fontSize=15,
+            textColor=colors.white,
+            leading=18,
         ),
         "brand_sub": ParagraphStyle(
-            "VendoraBrandSub", parent=base["Normal"], fontName="Helvetica",
-            fontSize=7.5, textColor=colors.HexColor("#CBD5E1"), leading=10,
+            "VendoraBrandSub",
+            parent=base["Normal"],
+            fontName="Helvetica",
+            fontSize=7.5,
+            textColor=colors.HexColor("#CBD5E1"),
+            leading=10,
         ),
         "title": ParagraphStyle(
-            "Title", parent=base["Normal"], fontName="Helvetica-Bold",
-            fontSize=16, textColor=NAVY, leading=20, alignment=TA_RIGHT,
+            "Title",
+            parent=base["Normal"],
+            fontName="Helvetica-Bold",
+            fontSize=16,
+            textColor=NAVY,
+            leading=20,
+            alignment=TA_RIGHT,
         ),
         "title_sub": ParagraphStyle(
-            "TitleSub", parent=base["Normal"], fontName="Helvetica",
-            fontSize=8.5, textColor=SECONDARY, leading=12, alignment=TA_RIGHT,
+            "TitleSub",
+            parent=base["Normal"],
+            fontName="Helvetica",
+            fontSize=8.5,
+            textColor=SECONDARY,
+            leading=12,
+            alignment=TA_RIGHT,
         ),
         "section": ParagraphStyle(
-            "Section", parent=base["Normal"], fontName="Helvetica-Bold",
-            fontSize=7.5, textColor=SECONDARY, leading=10,
+            "Section",
+            parent=base["Normal"],
+            fontName="Helvetica-Bold",
+            fontSize=7.5,
+            textColor=SECONDARY,
+            leading=10,
         ),
         "body": ParagraphStyle(
-            "Body", parent=base["Normal"], fontName="Helvetica",
-            fontSize=9, textColor=NAVY, leading=13,
+            "Body",
+            parent=base["Normal"],
+            fontName="Helvetica",
+            fontSize=9,
+            textColor=NAVY,
+            leading=13,
         ),
         "small": ParagraphStyle(
-            "Small", parent=base["Normal"], fontName="Helvetica",
-            fontSize=7.5, textColor=SECONDARY, leading=11,
+            "Small",
+            parent=base["Normal"],
+            fontName="Helvetica",
+            fontSize=7.5,
+            textColor=SECONDARY,
+            leading=11,
         ),
         "cell": ParagraphStyle(
-            "Cell", parent=base["Normal"], fontName="Helvetica",
-            fontSize=8.5, textColor=NAVY, leading=12,
+            "Cell",
+            parent=base["Normal"],
+            fontName="Helvetica",
+            fontSize=8.5,
+            textColor=NAVY,
+            leading=12,
         ),
         "cell_right": ParagraphStyle(
-            "CellRight", parent=base["Normal"], fontName="Courier",
-            fontSize=8, textColor=NAVY, leading=12, alignment=TA_RIGHT,
+            "CellRight",
+            parent=base["Normal"],
+            fontName="Courier",
+            fontSize=8,
+            textColor=NAVY,
+            leading=12,
+            alignment=TA_RIGHT,
         ),
         "head": ParagraphStyle(
-            "Head", parent=base["Normal"], fontName="Helvetica-Bold",
-            fontSize=7, textColor=SECONDARY, leading=9,
+            "Head",
+            parent=base["Normal"],
+            fontName="Helvetica-Bold",
+            fontSize=7,
+            textColor=SECONDARY,
+            leading=9,
         ),
         "head_right": ParagraphStyle(
-            "HeadRight", parent=base["Normal"], fontName="Helvetica-Bold",
-            fontSize=7, textColor=SECONDARY, leading=9, alignment=TA_RIGHT,
+            "HeadRight",
+            parent=base["Normal"],
+            fontName="Helvetica-Bold",
+            fontSize=7,
+            textColor=SECONDARY,
+            leading=9,
+            alignment=TA_RIGHT,
         ),
     }
 
@@ -185,14 +233,17 @@ def _build_story(
         [
             [
                 Paragraph(
-                    f"VENDORA<br/><font size=7.5 color='#CBD5E1'>PURCHASE ORDER</font>",
+                    "VENDORA<br/><font size=7.5 color='#CBD5E1'>PURCHASE ORDER</font>",
                     styles["brand"],
                 ),
                 Paragraph(
                     f"{po_number}<br/><font size=8 color='#CBD5E1'>{issued_date}</font>",
                     ParagraphStyle(
-                        "HeadPo", parent=styles["title"], fontSize=12,
-                        textColor=colors.white, leading=16,
+                        "HeadPo",
+                        parent=styles["title"],
+                        fontSize=12,
+                        textColor=colors.white,
+                        leading=16,
                     ),
                 ),
             ]
@@ -291,8 +342,9 @@ def _build_story(
             Paragraph(_money(goods_value), styles["cell_right"]),
         ]
     )
-    items = Table(rows, colWidths=[9 * mm, 68 * mm, 12 * mm, 19 * mm, 13 * mm, 26 * mm, 31 * mm],
-                  repeatRows=1)
+    items = Table(
+        rows, colWidths=[9 * mm, 68 * mm, 12 * mm, 19 * mm, 13 * mm, 26 * mm, 31 * mm], repeatRows=1
+    )
     items.setStyle(
         TableStyle(
             [
@@ -331,8 +383,9 @@ def _build_story(
             ),
             Paragraph(
                 f"<b>{_money(total)}</b>",
-                ParagraphStyle("Total", parent=styles["cell_right"], fontSize=10,
-                               textColor=NAVY, alignment=TA_RIGHT),
+                ParagraphStyle(
+                    "Total", parent=styles["cell_right"], fontSize=10, textColor=NAVY, alignment=TA_RIGHT
+                ),
             ),
         ],
     ]
@@ -353,9 +406,7 @@ def _build_story(
         )
     )
 
-    amount_words = Paragraph(
-        f"<b>Amount in words:</b> {inr_words(total)}", styles["small"]
-    )
+    amount_words = Paragraph(f"<b>Amount in words:</b> {inr_words(total)}", styles["small"])
     story.append(KeepTogether([totals]))
     story.append(Spacer(1, 6))
     story.append(amount_words)
@@ -386,8 +437,7 @@ def _build_story(
                     styles["small"],
                 ),
                 Paragraph(
-                    "<br/><br/>__________________________<br/>Supplier acknowledgement<br/>"
-                    "Date & stamp",
+                    "<br/><br/>__________________________<br/>Supplier acknowledgement<br/>Date & stamp",
                     styles["small"],
                 ),
             ],

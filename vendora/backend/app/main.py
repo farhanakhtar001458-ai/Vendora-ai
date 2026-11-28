@@ -51,11 +51,20 @@ _DEFAULT_CODES = {
 }
 
 
-def _envelope(status_code: int, detail: str, code: str | None = None,
-              fields: dict[str, str] | None = None, headers: dict[str, str] | None = None) -> JSONResponse:
+def _envelope(
+    status_code: int,
+    detail: str,
+    code: str | None = None,
+    fields: dict[str, str] | None = None,
+    headers: dict[str, str] | None = None,
+) -> JSONResponse:
     return JSONResponse(
         status_code=status_code,
-        content={"detail": detail, "code": code or _DEFAULT_CODES.get(status_code, "ERROR"), "fields": fields},
+        content={
+            "detail": detail,
+            "code": code or _DEFAULT_CODES.get(status_code, "ERROR"),
+            "fields": fields,
+        },
         headers=headers,
     )
 
@@ -69,7 +78,9 @@ def _install_error_handlers(app: FastAPI) -> None:
     async def validation_error(_: Request, exc: RequestValidationError) -> JSONResponse:
         fields: dict[str, str] = {}
         for error in exc.errors():
-            location = ".".join(str(part) for part in error.get("loc", ()) if part not in {"body", "query", "path"})
+            location = ".".join(
+                str(part) for part in error.get("loc", ()) if part not in {"body", "query", "path"}
+            )
             fields.setdefault(location or "body", error.get("msg", "Invalid value"))
         first = next(iter(fields.values()), "Request validation failed")
         return _envelope(422, f"Request validation failed: {first}", "VALIDATION_ERROR", fields)

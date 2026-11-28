@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import uuid
 from collections import defaultdict
 from datetime import date
 from decimal import Decimal
@@ -14,7 +13,7 @@ from app.auth.dependencies import CurrentOrg, CurrentUser, DbSession
 from app.enums import PoStatus, QuoteStatus, RfqStatus
 from app.models import PurchaseOrder, Quote, Rfq, User, Vendor
 from app.schemas.dashboard import DashboardSummaryOut, PendingApprovalItem, SavingsPoint
-from app.services import rfq_service, scoring_service
+from app.services import rfq_service
 
 router = APIRouter(prefix="/dashboard", tags=["dashboard"])
 
@@ -43,9 +42,7 @@ def _month_labels(count: int = 6) -> list[tuple[str, int, int]]:
 
 
 @router.get("/summary", response_model=DashboardSummaryOut)
-async def summary(
-    organization: CurrentOrg, _user: CurrentUser, db: DbSession
-) -> DashboardSummaryOut:
+async def summary(organization: CurrentOrg, _user: CurrentUser, db: DbSession) -> DashboardSummaryOut:
     org_id = organization.id
 
     active_rfqs = (
@@ -109,9 +106,7 @@ async def summary(
     ).scalar_one()
 
     status_rows = (
-        await db.execute(
-            select(Rfq.status, func.count()).where(Rfq.org_id == org_id).group_by(Rfq.status)
-        )
+        await db.execute(select(Rfq.status, func.count()).where(Rfq.org_id == org_id).group_by(Rfq.status))
     ).all()
     status_breakdown = {
         (status.value if hasattr(status, "value") else str(status)): int(count)
@@ -145,9 +140,7 @@ async def summary(
         quotes = list(
             (
                 await db.execute(
-                    select(Quote).where(
-                        Quote.rfq_id == rfq.id, Quote.status != QuoteStatus.REJECTED
-                    )
+                    select(Quote).where(Quote.rfq_id == rfq.id, Quote.status != QuoteStatus.REJECTED)
                 )
             )
             .scalars()
@@ -164,13 +157,17 @@ async def summary(
         decided_count += 1
 
         po = (
-            await db.execute(
-                select(PurchaseOrder).where(
-                    PurchaseOrder.rfq_id == rfq.id,
-                    PurchaseOrder.status.in_([PoStatus.ISSUED, PoStatus.APPROVED]),
+            (
+                await db.execute(
+                    select(PurchaseOrder).where(
+                        PurchaseOrder.rfq_id == rfq.id,
+                        PurchaseOrder.status.in_([PoStatus.ISSUED, PoStatus.APPROVED]),
+                    )
                 )
             )
-        ).scalars().first()
+            .scalars()
+            .first()
+        )
         when = (po.approved_at or po.created_at) if po is not None else rfq.created_at
         month_savings[(when.year, when.month)] += saving
 
@@ -187,20 +184,14 @@ async def summary(
 
     # ---- Recent RFQs --------------------------------------------------------
     recent = list(
-        (
-            await db.execute(
-                select(Rfq).where(Rfq.org_id == org_id).order_by(Rfq.created_at.desc()).limit(5)
-            )
-        )
+        (await db.execute(select(Rfq).where(Rfq.org_id == org_id).order_by(Rfq.created_at.desc()).limit(5)))
         .scalars()
         .all()
     )
     quote_counts = dict(
         (
             await db.execute(
-                select(Quote.rfq_id, func.count())
-                .where(Quote.org_id == org_id)
-                .group_by(Quote.rfq_id)
+                select(Quote.rfq_id, func.count()).where(Quote.org_id == org_id).group_by(Quote.rfq_id)
             )
         ).all()
     )
@@ -243,9 +234,7 @@ async def summary(
     pending_items: list[PendingApprovalItem] = []
     for po in pending_pos[:6]:
         rfq = (await db.execute(select(Rfq).where(Rfq.id == po.rfq_id))).scalar_one_or_none()
-        vendor = (
-            await db.execute(select(Vendor).where(Vendor.id == po.vendor_id))
-        ).scalar_one_or_none()
+        vendor = (await db.execute(select(Vendor).where(Vendor.id == po.vendor_id))).scalar_one_or_none()
         pending_items.append(
             PendingApprovalItem(
                 po_id=po.id,

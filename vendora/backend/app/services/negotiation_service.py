@@ -93,9 +93,7 @@ async def generate_drafts_directly(
             raise not_found("Quote", code="QUOTE_NOT_FOUND")
 
     await scoring_service.recalculate_rfq_scores(db, rfq, quotes)
-    comparison = scoring_service.build_comparison_payload(
-        rfq, quotes, currency=organization.currency
-    )
+    comparison = scoring_service.build_comparison_payload(rfq, quotes, currency=organization.currency)
     ranked = scoring_service.winning_candidates(comparison, top_n=top_n)
 
     # Benchmark is the best *per-unit* price seen, so it is comparable to the
@@ -103,14 +101,17 @@ async def generate_drafts_directly(
     benchmark: Decimal | None = None
     if comparison.lowest_landed_cost is not None:
         reference_quantity = next(
-            (Decimal(str(getattr(q, "quantity", None) or rfq.quantity)) for q in quotes
-             if float(q.total_landed_cost) == comparison.lowest_landed_cost),
+            (
+                Decimal(str(getattr(q, "quantity", None) or rfq.quantity))
+                for q in quotes
+                if float(q.total_landed_cost) == comparison.lowest_landed_cost
+            ),
             Decimal(str(rfq.quantity)),
         )
         if reference_quantity > 0:
-            benchmark = (
-                Decimal(str(comparison.lowest_landed_cost)) / reference_quantity
-            ).quantize(Decimal("0.01"))
+            benchmark = (Decimal(str(comparison.lowest_landed_cost)) / reference_quantity).quantize(
+                Decimal("0.01")
+            )
 
     agent = _load_agent()
     drafts: list[NegotiationDraft] = []
@@ -119,9 +120,7 @@ async def generate_drafts_directly(
         if quote is None:  # pragma: no cover - defensive
             continue
         vendor = (
-            await db.execute(
-                select(Vendor).where(Vendor.id == quote.vendor_id, Vendor.org_id == rfq.org_id)
-            )
+            await db.execute(select(Vendor).where(Vendor.id == quote.vendor_id, Vendor.org_id == rfq.org_id))
         ).scalar_one_or_none()
         if vendor is None:  # pragma: no cover - FK guarantees existence
             continue
@@ -208,14 +207,10 @@ def _fallback_message(*, rfq: Rfq, quote: Quote, vendor: Vendor, organization: O
     return message
 
 
-async def get_draft_for_org(
-    db: AsyncSession, *, org_id: uuid.UUID, draft_id: uuid.UUID
-) -> NegotiationDraft:
+async def get_draft_for_org(db: AsyncSession, *, org_id: uuid.UUID, draft_id: uuid.UUID) -> NegotiationDraft:
     draft = (
         await db.execute(
-            select(NegotiationDraft).where(
-                NegotiationDraft.id == draft_id, NegotiationDraft.org_id == org_id
-            )
+            select(NegotiationDraft).where(NegotiationDraft.id == draft_id, NegotiationDraft.org_id == org_id)
         )
     ).scalar_one_or_none()
     if draft is None:
@@ -270,9 +265,7 @@ async def send_draft(
         raise conflict("This counter-offer was already sent", code="DRAFT_ALREADY_SENT")
 
     vendor = (
-        await db.execute(
-            select(Vendor).where(Vendor.id == draft.vendor_id, Vendor.org_id == draft.org_id)
-        )
+        await db.execute(select(Vendor).where(Vendor.id == draft.vendor_id, Vendor.org_id == draft.org_id))
     ).scalar_one_or_none()
     if vendor is None:  # pragma: no cover - FK guarantees existence
         raise not_found("Vendor")
@@ -292,19 +285,19 @@ async def send_draft(
             to=vendor.email, subject=draft.subject, body_text=draft.message_body
         )
         if not result.ok:
-            raise service_unavailable(result.error or "Email provider rejected the message",
-                                      code="EMAIL_SEND_FAILED")
+            raise service_unavailable(
+                result.error or "Email provider rejected the message", code="EMAIL_SEND_FAILED"
+            )
         reference = result.reference
     elif channel == DispatchChannel.WHATSAPP:
         whatsapp_client = _load_client("app.integrations.whatsapp_client")
         if whatsapp_client is None:
             raise service_unavailable("WhatsApp dispatch is not configured", code="WHATSAPP_UNAVAILABLE")
-        result = await whatsapp_client.send_whatsapp(
-            to=vendor.whatsapp_number, body_text=draft.message_body
-        )
+        result = await whatsapp_client.send_whatsapp(to=vendor.whatsapp_number, body_text=draft.message_body)
         if not result.ok:
-            raise service_unavailable(result.error or "WhatsApp provider rejected the message",
-                                      code="WHATSAPP_SEND_FAILED")
+            raise service_unavailable(
+                result.error or "WhatsApp provider rejected the message", code="WHATSAPP_SEND_FAILED"
+            )
         reference = result.reference
     else:  # pragma: no cover - guarded by the DB enum
         raise bad_request("Unsupported channel for counter-offers", code="CHANNEL_UNSUPPORTED")

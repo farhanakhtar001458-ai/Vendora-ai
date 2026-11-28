@@ -51,9 +51,9 @@ def verify_webhook_signature(raw_body: bytes, header_value: str | None) -> bool:
         return True
     if not header_value:
         return False
-    expected = "sha256=" + hmac.new(
-        settings.whatsapp_webhook_secret.encode(), raw_body, hashlib.sha256
-    ).hexdigest()
+    expected = (
+        "sha256=" + hmac.new(settings.whatsapp_webhook_secret.encode(), raw_body, hashlib.sha256).hexdigest()
+    )
     return hmac.compare_digest(expected, header_value.strip())
 
 
@@ -72,9 +72,7 @@ async def send_whatsapp(*, to: str, body_text: str) -> SendResult:
 
     if settings.mock_external:
         reference = _mock_reference()
-        logger.info(
-            "whatsapp_mock to=%s chars=%s reference=%s", phone, len(body_text), reference
-        )
+        logger.info("whatsapp_mock to=%s chars=%s reference=%s", phone, len(body_text), reference)
         return SendResult(ok=True, provider="mock", reference=reference, mock=True)
 
     if not settings.whatsapp_token or not settings.whatsapp_phone_number_id:

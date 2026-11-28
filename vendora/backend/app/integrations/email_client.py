@@ -125,9 +125,7 @@ async def _send_resend(payload: dict[str, object]) -> SendResult:
                     json=payload,
                 )
             if response.status_code < 400:
-                return SendResult(
-                    ok=True, provider="resend", reference=response.json().get("id")
-                )
+                return SendResult(ok=True, provider="resend", reference=response.json().get("id"))
             if response.status_code in {429, 500, 502, 503, 504} and attempt < 3:
                 await asyncio.sleep(0.5 * 2**attempt)
                 continue
@@ -166,8 +164,9 @@ def _send_smtp(
         message.add_alternative(body_html, subtype="html")
     for filename, content, mime in attachments:
         maintype, _, subtype = (mime or "application/octet-stream").partition("/")
-        message.add_attachment(content, maintype=maintype, subtype=subtype or "octet-stream",
-                               filename=filename)
+        message.add_attachment(
+            content, maintype=maintype, subtype=subtype or "octet-stream", filename=filename
+        )
 
     try:
         with smtplib.SMTP(settings.smtp_host, settings.smtp_port, timeout=20) as server:

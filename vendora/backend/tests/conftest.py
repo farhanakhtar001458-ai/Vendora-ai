@@ -39,7 +39,6 @@ BACKEND_DIR = Path(__file__).resolve().parent.parent
 
 from httpx import ASGITransport, AsyncClient  # noqa: E402
 
-from app.config import settings  # noqa: E402
 from app.db import SessionLocal, engine  # noqa: E402
 from app.main import app  # noqa: E402
 from app.models import Organization, User  # noqa: E402
@@ -47,8 +46,9 @@ from app.seeder import seed_database  # noqa: E402
 
 
 def _run_migrations() -> None:
-    from alembic import command
     from alembic.config import Config
+
+    from alembic import command
 
     config = Config(str(BACKEND_DIR / "alembic.ini"))
     config.set_main_option("script_location", str(BACKEND_DIR / "alembic"))
@@ -64,9 +64,7 @@ def migrated_database() -> None:
     async def provision() -> None:
         conn = await asyncpg.connect(host="/tmp/pgdata", user="postgres", database="postgres")
         try:
-            exists = await conn.fetchval(
-                "select 1 from pg_database where datname = 'vendora_test'"
-            )
+            exists = await conn.fetchval("select 1 from pg_database where datname = 'vendora_test'")
             if not exists:
                 await conn.execute("create database vendora_test")
         finally:

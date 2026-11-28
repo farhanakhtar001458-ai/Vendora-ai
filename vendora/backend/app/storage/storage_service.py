@@ -128,9 +128,7 @@ def _extension(filename: str) -> str:
     return Path(filename).suffix.lower().lstrip(".")
 
 
-def validate_upload(
-    filename: str, content: bytes, declared_mime: str | None = None
-) -> tuple[str, str]:
+def validate_upload(filename: str, content: bytes, declared_mime: str | None = None) -> tuple[str, str]:
     """Validate an upload and return `(sanitized_name, mime_type)`.
 
     Raises `StorageError` with the contract codes on rejection.
@@ -255,8 +253,7 @@ def _sign(key: str, expires: int) -> str:
     return hmac.new(settings.jwt_secret.encode(), payload, hashlib.sha256).hexdigest()
 
 
-def sign_local_url(storage_key: str, *, filename: str | None = None,
-                   expires_in: int | None = None) -> str:
+def sign_local_url(storage_key: str, *, filename: str | None = None, expires_in: int | None = None) -> str:
     key = normalise_key(storage_key)
     ttl = int(expires_in or PRESIGN_EXPIRES_SECONDS)
     expires = int(time.time()) + ttl
@@ -350,11 +347,14 @@ async def get_download_url(
             params["ResponseContentDisposition"] = f'attachment; filename="{filename}"'
         try:
             return client.generate_presigned_url(
-                "get_object", Params=params, ExpiresIn=ttl  # noqa: S3 presign
+                "get_object",
+                Params=params,
+                ExpiresIn=ttl,  # noqa: S3 presign
             )
         except Exception as exc:  # pragma: no cover - network dependent
-            raise StorageError("Could not create a download link", status_code=502,
-                               code="STORAGE_PRESIGN_FAILED") from exc
+            raise StorageError(
+                "Could not create a download link", status_code=502, code="STORAGE_PRESIGN_FAILED"
+            ) from exc
 
     local_file_path(key)  # validates existence semantics on read
     return sign_local_url(key, filename=filename, expires_in=ttl)

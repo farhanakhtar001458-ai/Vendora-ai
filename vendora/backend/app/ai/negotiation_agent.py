@@ -14,7 +14,7 @@ from __future__ import annotations
 import logging
 import re
 from dataclasses import dataclass
-from decimal import Decimal, ROUND_HALF_UP
+from decimal import ROUND_HALF_UP, Decimal
 from typing import Any
 
 from app.ai.llm_client import LLMError, complete_json, is_mock_mode
@@ -61,9 +61,7 @@ def _money(value: Decimal) -> str:
     return f"{'-' if negative else ''}{grouped}{suffix}"
 
 
-def compute_target_price(
-    unit_price: Decimal, benchmark_unit_price: Decimal | None = None
-) -> Decimal:
+def compute_target_price(unit_price: Decimal, benchmark_unit_price: Decimal | None = None) -> Decimal:
     """Target a 2-5% reduction per unit, floored at 88% of the quote.
 
     `benchmark_unit_price` is the best *per-unit* price observed on the RFQ (not a
@@ -91,7 +89,9 @@ def redact_competitor_names(body: str, other_names: list[str]) -> str:
             cleaned = re.sub(re.escape(name), "another supplier", cleaned, flags=re.IGNORECASE)
             for token in name.split():
                 if len(token) > 4 and token.lower() not in {"traders", "industries", "solutions"}:
-                    cleaned = re.sub(rf"\b{re.escape(token)}\b", "another supplier", cleaned, flags=re.IGNORECASE)
+                    cleaned = re.sub(
+                        rf"\b{re.escape(token)}\b", "another supplier", cleaned, flags=re.IGNORECASE
+                    )
     leakage_patterns = [
         r"other (?:vendors?|suppliers?|bidders?)",
         r"compet(?:ing|itors?)",

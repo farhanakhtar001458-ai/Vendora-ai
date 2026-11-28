@@ -25,9 +25,7 @@ async def test_other_org_cannot_read_or_edit_rfq(client, buyer_headers, other_or
     assert (
         await client.get(f"/api/v1/rfqs/{rfq_id}/comparison", headers=other_org_headers)
     ).status_code == 404
-    assert (
-        await client.get(f"/api/v1/rfqs/{rfq_id}/quotes", headers=other_org_headers)
-    ).status_code == 404
+    assert (await client.get(f"/api/v1/rfqs/{rfq_id}/quotes", headers=other_org_headers)).status_code == 404
     patched = await client.patch(
         f"/api/v1/rfqs/{rfq_id}", headers=other_org_headers, json={"title": "Hijacked title"}
     )
@@ -73,15 +71,21 @@ async def test_lists_are_scoped_to_the_tenant(client, buyer_headers, other_org_h
         assert entry["org_id"] != mine.json()["items"][0]["org_id"]
 
 
-async def test_other_org_cannot_touch_purchase_orders(client, buyer_headers, approver_headers, other_org_headers, rfq_payload):
+async def test_other_org_cannot_touch_purchase_orders(
+    client, buyer_headers, approver_headers, other_org_headers, rfq_payload
+):
     rfq = (await client.post("/api/v1/rfqs", headers=buyer_headers, json=rfq_payload)).json()
     vendor_id = rfq_payload["vendor_ids"][0]
     quote = await client.post(
         f"/api/v1/rfqs/{rfq['id']}/quotes",
         headers=buyer_headers,
         json={
-            "vendor_id": vendor_id, "unit_price": 60, "gst_percent": 18,
-            "freight_cost": 500, "credit_days": 15, "delivery_days": 6,
+            "vendor_id": vendor_id,
+            "unit_price": 60,
+            "gst_percent": 18,
+            "freight_cost": 500,
+            "credit_days": 15,
+            "delivery_days": 6,
         },
     )
     assert quote.status_code == 201, quote.text
@@ -93,7 +97,9 @@ async def test_other_org_cannot_touch_purchase_orders(client, buyer_headers, app
     assert po.status_code == 201, po.text
     po_id = po.json()["id"]
 
-    assert (await client.get(f"/api/v1/purchase-orders/{po_id}", headers=other_org_headers)).status_code == 404
+    assert (
+        await client.get(f"/api/v1/purchase-orders/{po_id}", headers=other_org_headers)
+    ).status_code == 404
     assert (
         await client.post(
             f"/api/v1/purchase-orders/{po_id}/approve", headers=other_org_headers, json={"confirm": True}
@@ -111,7 +117,9 @@ async def test_other_org_cannot_touch_purchase_orders(client, buyer_headers, app
     assert approved.json()["status"] == "ISSUED"
 
 
-async def test_simulator_cannot_inject_into_other_tenant(client, buyer_headers, other_org_headers, rfq_payload):
+async def test_simulator_cannot_inject_into_other_tenant(
+    client, buyer_headers, other_org_headers, rfq_payload
+):
     rfq = (await client.post("/api/v1/rfqs", headers=buyer_headers, json=rfq_payload)).json()
     response = await client.post(
         "/api/v1/dev/simulate-vendor-reply",

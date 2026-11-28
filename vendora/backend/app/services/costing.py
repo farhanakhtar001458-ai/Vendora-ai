@@ -126,9 +126,7 @@ def score_candidates(
         return []
 
     ref_day = today or date.today()
-    days_available = (
-        max((deadline - ref_day).days, 1) if deadline is not None else None
-    )
+    days_available = max((deadline - ref_day).days, 1) if deadline is not None else None
 
     lowest_cost = min(c.total_landed_cost for c in candidates)
     fastest = max(min(c.delivery_days for c in candidates), 1)

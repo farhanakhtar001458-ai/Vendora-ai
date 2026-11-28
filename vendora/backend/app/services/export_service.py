@@ -99,7 +99,9 @@ def _comparison_rows(comparison: ComparisonOut) -> list[list[Any]]:
     return rows
 
 
-def _csv_bytes(header: list[str], rows: list[list[Any]], *, title_rows: list[list[Any]] | None = None) -> bytes:
+def _csv_bytes(
+    header: list[str], rows: list[list[Any]], *, title_rows: list[list[Any]] | None = None
+) -> bytes:
     buffer = io.StringIO(newline="")
     writer = csv.writer(buffer, lineterminator="\r\n", quoting=csv.QUOTE_MINIMAL)
     for row in title_rows or []:
@@ -171,9 +173,7 @@ def _xlsx_bytes(
     return stream.getvalue()
 
 
-def export_rfq_comparison(
-    comparison: ComparisonOut, *, fmt: ExportFormat = "csv"
-) -> tuple[bytes, str, str]:
+def export_rfq_comparison(comparison: ComparisonOut, *, fmt: ExportFormat = "csv") -> tuple[bytes, str, str]:
     """Return `(payload, filename, media_type)` for one RFQ's comparison matrix."""
     rfq = comparison.rfq
     rows = _comparison_rows(comparison)

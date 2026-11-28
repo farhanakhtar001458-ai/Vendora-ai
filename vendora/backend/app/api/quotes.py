@@ -4,7 +4,8 @@ from __future__ import annotations
 
 import uuid
 
-from fastapi import APIRouter, File, Form, Query, UploadFile, status
+from fastapi import APIRouter, File, Form, UploadFile, status
+from sqlalchemy import func, select
 
 from app.auth.dependencies import CurrentOrg, CurrentUser, DbSession
 from app.enums import AuditAction, DispatchChannel, QuoteStatus
@@ -28,7 +29,6 @@ from app.services.quote_service import (
     quote_to_out,
 )
 from app.services.rfq_service import audit_quietly
-from sqlalchemy import func, select
 
 router = APIRouter(tags=["quotes"])
 

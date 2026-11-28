@@ -89,12 +89,12 @@ def rfq_email(*, organization: str, rfq: Any, vendor_name: str) -> tuple[str, st
 
 
 def counter_offer_email(*, organization: str, subject: str, body_text: str) -> tuple[str, str, str]:
-    safe_body = body_text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("\n", "<br/>")
+    safe_body = (
+        body_text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("\n", "<br/>")
+    )
     html = wrap_email(
         title="Counter-offer",
-        body_html=(
-            f'<div style="color:{SECONDARY};font-size:14px;line-height:23px">{safe_body}</div>'
-        ),
+        body_html=(f'<div style="color:{SECONDARY};font-size:14px;line-height:23px">{safe_body}</div>'),
         footer=f"{organization} · Generated via Vendora",
     )
     return subject, body_text, html

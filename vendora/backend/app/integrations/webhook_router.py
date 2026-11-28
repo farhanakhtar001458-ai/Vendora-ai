@@ -47,9 +47,9 @@ def verify_email_signature(raw_body: bytes, header_value: str | None) -> bool:
         return True
     if not header_value:
         return False
-    expected = "sha256=" + hmac.new(
-        settings.inbound_email_secret.encode(), raw_body, hashlib.sha256
-    ).hexdigest()
+    expected = (
+        "sha256=" + hmac.new(settings.inbound_email_secret.encode(), raw_body, hashlib.sha256).hexdigest()
+    )
     provided = header_value.strip()
     return hmac.compare_digest(expected, provided if provided.startswith("sha256=") else f"sha256={provided}")
 
@@ -69,7 +69,7 @@ async def _read_payload(request: Request) -> tuple[dict[str, Any], bytes]:
         form = await request.form()
         payload: dict[str, Any] = {key: value for key, value in form.items() if isinstance(value, str)}
         attachments: list[dict[str, Any]] = []
-        for key, value in form.multi_items():
+        for _field, value in form.multi_items():
             filename = getattr(value, "filename", None)
             if filename:
                 content = await value.read()
@@ -119,10 +119,7 @@ def _normalise_email_payload(payload: dict[str, Any]) -> dict[str, Any]:
         if not isinstance(attachment, dict):
             continue
         content_b64 = (
-            attachment.get("content_base64")
-            or attachment.get("content")
-            or attachment.get("data")
-            or ""
+            attachment.get("content_base64") or attachment.get("content") or attachment.get("data") or ""
         )
         normalised_attachments.append(
             {
@@ -216,14 +213,18 @@ async def _match_and_ingest(
             rfq = (await db.execute(stmt)).scalars().first()
         if rfq is None and sender_email:
             rows = (
-                await db.execute(
-                    select(Rfq)
-                    .join(RfqVendor, RfqVendor.rfq_id == Rfq.id)
-                    .join(Vendor, Vendor.id == RfqVendor.vendor_id)
-                    .where(func.lower(Vendor.email) == sender_email)
-                    .order_by(Rfq.created_at.desc())
+                (
+                    await db.execute(
+                        select(Rfq)
+                        .join(RfqVendor, RfqVendor.rfq_id == Rfq.id)
+                        .join(Vendor, Vendor.id == RfqVendor.vendor_id)
+                        .where(func.lower(Vendor.email) == sender_email)
+                        .order_by(Rfq.created_at.desc())
+                    )
                 )
-            ).scalars().first()
+                .scalars()
+                .first()
+            )
             rfq = rows
         if rfq is None:
             return {"matched": False, "reason": "No RFQ matched this message"}
@@ -231,18 +232,26 @@ async def _match_and_ingest(
         vendor: Vendor | None = None
         if sender_email:
             vendor = (
-                await db.execute(
-                    select(Vendor).where(
-                        Vendor.org_id == rfq.org_id, func.lower(Vendor.email) == sender_email
+                (
+                    await db.execute(
+                        select(Vendor).where(
+                            Vendor.org_id == rfq.org_id, func.lower(Vendor.email) == sender_email
+                        )
                     )
                 )
-            ).scalars().first()
+                .scalars()
+                .first()
+            )
         if vendor is None and sender_phone:
             candidates = (
-                await db.execute(
-                    select(Vendor).where(Vendor.org_id == rfq.org_id, Vendor.whatsapp_number.is_not(None))
+                (
+                    await db.execute(
+                        select(Vendor).where(Vendor.org_id == rfq.org_id, Vendor.whatsapp_number.is_not(None))
+                    )
                 )
-            ).scalars().all()
+                .scalars()
+                .all()
+            )
             for candidate in candidates:
                 if normalise_phone(candidate.whatsapp_number or "") == sender_phone:
                     vendor = candidate
@@ -320,12 +329,14 @@ async def _match_and_ingest(
             quote.raw_file_name = attachment_name
 
         for link in (
-            await db.execute(
-                select(RfqVendor).where(
-                    RfqVendor.rfq_id == rfq.id, RfqVendor.vendor_id == vendor.id
+            (
+                await db.execute(
+                    select(RfqVendor).where(RfqVendor.rfq_id == rfq.id, RfqVendor.vendor_id == vendor.id)
                 )
             )
-        ).scalars().all():
+            .scalars()
+            .all()
+        ):
             link.dispatch_status = DispatchStatus.RECEIVED
 
         await db.commit()
@@ -367,9 +378,7 @@ async def whatsapp_inbound(
         return _envelope(400, "Malformed JSON body", "INVALID_PAYLOAD")
 
     normalised = _normalise_whatsapp_payload(payload)
-    result = await _match_and_ingest(
-        channel=DispatchChannel.WHATSAPP, payload=normalised, org_hint=org_id
-    )
+    result = await _match_and_ingest(channel=DispatchChannel.WHATSAPP, payload=normalised, org_hint=org_id)
     if not result.get("matched"):
         return JSONResponse(status_code=202, content={"ok": True, **result})
     return {"ok": True, **result, "message": "Quote ingested from WhatsApp"}
@@ -393,9 +402,7 @@ async def email_inbound(
         return _envelope(401, "Invalid webhook signature", "INVALID_SIGNATURE")
 
     normalised = _normalise_email_payload(payload)
-    result = await _match_and_ingest(
-        channel=DispatchChannel.EMAIL, payload=normalised, org_hint=org_id
-    )
+    result = await _match_and_ingest(channel=DispatchChannel.EMAIL, payload=normalised, org_hint=org_id)
     if not result.get("matched"):
         return JSONResponse(status_code=202, content={"ok": True, **result})
     return {"ok": True, **result, "message": "Quote ingested from email"}

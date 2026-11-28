@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import base64
 import hashlib
 import hmac
 import io
@@ -16,7 +15,9 @@ from app.pdf.inr_words import inr_grouped, inr_words
 from app.storage import storage_service
 
 
-def _quotation_pdf(text: str = "Rate 72.50 per KG, GST 18%, freight 1800, 15 days credit, delivery 7 days") -> bytes:
+def _quotation_pdf(
+    text: str = "Rate 72.50 per KG, GST 18%, freight 1800, 15 days credit, delivery 7 days",
+) -> bytes:
     from reportlab.lib.pagesizes import A4
     from reportlab.lib.styles import getSampleStyleSheet
     from reportlab.platypus import Paragraph, SimpleDocTemplate, Spacer
@@ -96,8 +97,12 @@ async def test_purchase_order_pdf_is_gst_compliant(client, buyer_headers, approv
         f"/api/v1/rfqs/{rfq['id']}/quotes",
         headers=buyer_headers,
         json={
-            "vendor_id": rfq_payload["vendor_ids"][0], "unit_price": 72.5, "gst_percent": 18,
-            "freight_cost": 1800, "credit_days": 15, "delivery_days": 7,
+            "vendor_id": rfq_payload["vendor_ids"][0],
+            "unit_price": 72.5,
+            "gst_percent": 18,
+            "freight_cost": 1800,
+            "credit_days": 15,
+            "delivery_days": 7,
         },
     )
     po = (
@@ -117,7 +122,14 @@ async def test_purchase_order_pdf_is_gst_compliant(client, buyer_headers, approv
     reader = PdfReader(io.BytesIO(pdf.content))
     assert len(reader.pages) >= 1
     text = "\n".join(page.extract_text() or "" for page in reader.pages)
-    for expected in (po["po_number"], "27AABCN1234F1Z5", "CGST", "SGST", "Generated via Vendora", "Northforge Industries"):
+    for expected in (
+        po["po_number"],
+        "27AABCN1234F1Z5",
+        "CGST",
+        "SGST",
+        "Generated via Vendora",
+        "Northforge Industries",
+    ):
         assert expected in text, expected
 
 
@@ -133,19 +145,26 @@ def test_inr_words_and_grouping():
 @pytest.mark.asyncio
 async def test_whatsapp_webhook_signature_enforced(client, monkeypatch, rfq_payload, buyer_headers):
     rfq = (await client.post("/api/v1/rfqs", headers=buyer_headers, json=rfq_payload)).json()
-    vendor = (await client.get(f"/api/v1/vendors/{rfq_payload['vendor_ids'][0]}", headers=buyer_headers)).json()
+    vendor = (
+        await client.get(f"/api/v1/vendors/{rfq_payload['vendor_ids'][0]}", headers=buyer_headers)
+    ).json()
     body = json.dumps(
-        {"from": vendor["whatsapp_number"], "text": f"{rfq['rfq_code']} rate 70 per kg GST 18% freight 1500 credit 20 days delivery 8 days"}
+        {
+            "from": vendor["whatsapp_number"],
+            "text": f"{rfq['rfq_code']} rate 70 per kg GST 18% freight 1500 credit 20 days delivery 8 days",
+        }
     ).encode()
 
     monkeypatch.setattr(settings, "mock_external", False)
-    unsigned = await client.post("/webhooks/whatsapp", content=body, headers={"content-type": "application/json"})
+    unsigned = await client.post(
+        "/webhooks/whatsapp", content=body, headers={"content-type": "application/json"}
+    )
     assert unsigned.status_code == 401
     assert unsigned.json()["code"] == "INVALID_SIGNATURE"
 
-    signature = "sha256=" + hmac.new(
-        settings.whatsapp_webhook_secret.encode(), body, hashlib.sha256
-    ).hexdigest()
+    signature = (
+        "sha256=" + hmac.new(settings.whatsapp_webhook_secret.encode(), body, hashlib.sha256).hexdigest()
+    )
     signed = await client.post(
         "/webhooks/whatsapp",
         content=body,
@@ -165,7 +184,9 @@ async def test_whatsapp_webhook_signature_enforced(client, monkeypatch, rfq_payl
 @pytest.mark.asyncio
 async def test_email_webhook_ingests_a_matched_quote(client, buyer_headers, rfq_payload):
     rfq = (await client.post("/api/v1/rfqs", headers=buyer_headers, json=rfq_payload)).json()
-    vendor = (await client.get(f"/api/v1/vendors/{rfq_payload['vendor_ids'][1]}", headers=buyer_headers)).json()
+    vendor = (
+        await client.get(f"/api/v1/vendors/{rfq_payload['vendor_ids'][1]}", headers=buyer_headers)
+    ).json()
     payload = {
         "from": vendor["email"],
         "subject": f"Re: {rfq['rfq_code']} quotation",
@@ -175,9 +196,12 @@ async def test_email_webhook_ingests_a_matched_quote(client, buyer_headers, rfq_
     response = await client.post(
         "/webhooks/email",
         json=payload,
-        headers={"X-Vendora-Signature": "sha256=" + hmac.new(
-            settings.inbound_email_secret.encode(), json.dumps(payload).encode(), hashlib.sha256
-        ).hexdigest()},
+        headers={
+            "X-Vendora-Signature": "sha256="
+            + hmac.new(
+                settings.inbound_email_secret.encode(), json.dumps(payload).encode(), hashlib.sha256
+            ).hexdigest()
+        },
     )
     # mock_external=true accepts any/absent signature by design; the quote must land.
     assert response.status_code == 200, response.text
@@ -196,7 +220,12 @@ async def test_webhook_ignores_unmatched_senders(client, buyer_headers, rfq_payl
     rfq = (await client.post("/api/v1/rfqs", headers=buyer_headers, json=rfq_payload)).json()
     response = await client.post(
         "/webhooks/email",
-        json={"from": "spam@random.example", "subject": f"Re: {rfq['rfq_code']}", "text": "hello", "attachments": []},
+        json={
+            "from": "spam@random.example",
+            "subject": f"Re: {rfq['rfq_code']}",
+            "text": "hello",
+            "attachments": [],
+        },
     )
     assert response.status_code == 202
     assert response.json()["matched"] is False

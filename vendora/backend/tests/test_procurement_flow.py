@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-import io
-
 import pytest
 
 pytestmark = pytest.mark.e2e
@@ -157,13 +155,21 @@ async def test_full_lifecycle_create_dispatch_parse_score_negotiate_approve(
     audit = (await client.get("/api/v1/audit-logs?limit=100", headers=buyer_headers)).json()
     actions = {entry["action"] for entry in audit["items"]}
     for expected_action in {
-        "RFQ_CREATED", "RFQ_DISPATCHED", "QUOTE_PARSED", "NEGOTIATION_DRAFTED",
-        "NEGOTIATION_SENT", "PO_CREATED", "PO_APPROVED", "PO_PDF_GENERATED",
+        "RFQ_CREATED",
+        "RFQ_DISPATCHED",
+        "QUOTE_PARSED",
+        "NEGOTIATION_DRAFTED",
+        "NEGOTIATION_SENT",
+        "PO_CREATED",
+        "PO_APPROVED",
+        "PO_PDF_GENERATED",
     }:
         assert expected_action in actions, expected_action
 
     rfq_audit = (
-        await client.get(f"/api/v1/audit-logs?entity_type=purchase_order&entity_id={po_body['id']}", headers=buyer_headers)
+        await client.get(
+            f"/api/v1/audit-logs?entity_type=purchase_order&entity_id={po_body['id']}", headers=buyer_headers
+        )
     ).json()
     approval_entry = next(e for e in rfq_audit["items"] if e["action"] == "PO_APPROVED")
     assert approval_entry["metadata"]["po_number"] == po_body["po_number"]
@@ -179,7 +185,9 @@ async def test_full_lifecycle_create_dispatch_parse_score_negotiate_approve(
     assert dashboard["savings_amount"] > 0
 
 
-async def test_approval_threshold_is_recorded_for_escalation(client, admin_headers, approver_headers, buyer_headers, rfq_payload):
+async def test_approval_threshold_is_recorded_for_escalation(
+    client, admin_headers, approver_headers, buyer_headers, rfq_payload
+):
     """A PO above the org threshold still needs APPROVER/ADMIN, and is flagged."""
     org = (await client.get("/api/v1/org", headers=admin_headers)).json()
     patched = await client.patch("/api/v1/org", headers=admin_headers, json={"approval_threshold_amount": 1})
@@ -201,8 +209,12 @@ async def _assert_escalation_flow(client, buyer_headers, approver_headers, admin
         f"/api/v1/rfqs/{rfq['id']}/quotes",
         headers=buyer_headers,
         json={
-            "vendor_id": rfq_payload["vendor_ids"][0], "unit_price": 95, "gst_percent": 18,
-            "freight_cost": 2000, "credit_days": 10, "delivery_days": 5,
+            "vendor_id": rfq_payload["vendor_ids"][0],
+            "unit_price": 95,
+            "gst_percent": 18,
+            "freight_cost": 2000,
+            "credit_days": 10,
+            "delivery_days": 5,
         },
     )
     po = (
@@ -223,9 +235,7 @@ async def _assert_escalation_flow(client, buyer_headers, approver_headers, admin
     )
     assert approved.status_code == 200
 
-    logs = (
-        await client.get(f"/api/v1/audit-logs?action=PO_APPROVED&limit=20", headers=admin_headers)
-    ).json()
+    logs = (await client.get("/api/v1/audit-logs?action=PO_APPROVED&limit=20", headers=admin_headers)).json()
     entry = next(e for e in logs["items"] if e["entity_id"] == po["id"])
     assert entry["metadata"]["threshold_escalation"] is True
     assert entry["metadata"]["approval_threshold"] == 1.0

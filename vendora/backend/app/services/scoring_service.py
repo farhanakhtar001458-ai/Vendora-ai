@@ -19,7 +19,6 @@ from app.schemas.rfq import (
     ComparisonOut,
     ComparisonRowOut,
     ComparisonWeights,
-    RfqOut,
     ScoreBreakdownOut,
 )
 from app.services.costing import (
@@ -73,11 +72,7 @@ async def recalculate_rfq_scores(
         from sqlalchemy import select
 
         quotes = list(
-            (
-                await db.execute(
-                    select(Quote).where(Quote.rfq_id == rfq.id, Quote.org_id == rfq.org_id)
-                )
-            )
+            (await db.execute(select(Quote).where(Quote.rfq_id == rfq.id, Quote.org_id == rfq.org_id)))
             .scalars()
             .all()
         )
