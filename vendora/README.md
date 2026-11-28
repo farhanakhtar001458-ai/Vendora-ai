@@ -63,7 +63,7 @@ vendora/
 │   │   │                       negotiations, purchase_orders, audit_logs
 │   │   └── main.py             app factory, error envelope, router registry
 │   ├── alembic/versions/       0001 initial · 0002 quote quantity · 0003 tenant FK hardening
-│   └── tests/                  51 tests: RBAC, tenancy, costings, documents, AI, config guards
+│   └── tests/                  52 tests: RBAC, tenancy, costings, documents, AI, config guards
 ├── frontend/                   Next.js 15 App Router · TypeScript · Tailwind · Lucide · TanStack Table
 │   └── src/
 │       ├── app/(auth)/         login, register
@@ -172,7 +172,7 @@ The login screen has one-click buttons for each role.
 
 ```bash
 cd vendora/backend
-python -m pytest -q          # 51 tests
+python -m pytest -q          # 52 tests
 ruff check . && ruff format --check .
 ```
 

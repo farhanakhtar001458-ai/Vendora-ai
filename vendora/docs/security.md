@@ -133,7 +133,7 @@ but it is always attempted inside the same session as the change.
 
 ```bash
 cd backend
-python -m pytest -q                       # 51 tests: tenancy, RBAC, PDF, config guards
+python -m pytest -q                       # 52 tests: tenancy, RBAC, PDF, config guards
 ruff check . && ruff format --check .
 
 # boot-time secrecy proof
