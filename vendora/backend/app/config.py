@@ -101,6 +101,17 @@ class Settings(BaseSettings):
     def _normalise_env(cls, value: str) -> str:
         return value.strip().lower()
 
+    @field_validator("database_url", mode="before")
+    @classmethod
+    def _normalise_database_url(cls, value: str) -> str:
+        """Use asyncpg for plain Postgres URLs because the app engine is async."""
+        if isinstance(value, str):
+            if value.startswith("postgres://"):
+                return "postgresql+asyncpg://" + value[len("postgres://"):]
+            if value.startswith("postgresql://"):
+                return "postgresql+asyncpg://" + value[len("postgresql://"):]
+        return value
+
     @property
     def is_https(self) -> bool:
         """True when the app is served over TLS (drives cookie/HSTS behaviour)."""
