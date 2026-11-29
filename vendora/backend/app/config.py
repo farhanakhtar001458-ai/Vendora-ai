@@ -76,6 +76,7 @@ class Settings(BaseSettings):
     # --- WhatsApp --------------------------------------------------------
     whatsapp_token: str = ""
     whatsapp_phone_number_id: str = ""
+    whatsapp_business_account_id: str = ""
     whatsapp_webhook_secret: str = "dev-whatsapp-webhook-secret"
     whatsapp_verify_token: str = "vendora-verify-token"
     whatsapp_api_version: str = "v21.0"
