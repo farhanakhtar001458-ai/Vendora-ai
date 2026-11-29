@@ -47,9 +47,9 @@ def _mock_reference() -> str:
 
 def verify_webhook_signature(raw_body: bytes, header_value: str | None) -> bool:
     """Validate `X-Hub-Signature-256: sha256=<hex>` with constant-time compare."""
-    if settings.mock_external:
-        return True
-    if not header_value:
+    # Never bypass webhook authentication: Meta signatures are checked even
+    # when outbound integrations are in mock mode.
+    if not settings.whatsapp_webhook_secret or not header_value:
         return False
     expected = (
         "sha256=" + hmac.new(settings.whatsapp_webhook_secret.encode(), raw_body, hashlib.sha256).hexdigest()
