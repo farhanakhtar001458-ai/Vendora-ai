@@ -21,7 +21,7 @@ import logging
 import re
 from typing import Any
 
-from fastapi import APIRouter, Header, Query, Request
+from fastapi import APIRouter, BackgroundTasks, Header, Query, Request
 from fastapi.responses import JSONResponse, PlainTextResponse
 from sqlalchemy import func, select
 
@@ -362,9 +362,30 @@ async def whatsapp_verification(
     return PlainTextResponse(challenge)
 
 
+async def _process_whatsapp_event(payload: dict[str, Any], org_id: str | None) -> None:
+    """Process Meta messages after acknowledging the webhook quickly."""
+    normalised = _normalise_whatsapp_payload(payload)
+    batch = normalised.pop("batch", None) or [normalised]
+    for message in batch:
+        try:
+            result = await _match_and_ingest(
+                channel=DispatchChannel.WHATSAPP,
+                payload=message,
+                org_hint=org_id,
+            )
+            logger.info(
+                "whatsapp_inbound_processed matched=%s rfq_code=%s",
+                bool(result.get("matched")),
+                result.get("rfq_code"),
+            )
+        except Exception:
+            logger.exception("whatsapp_inbound_processing_failed")
+
+
 @router.post("/whatsapp")
 async def whatsapp_inbound(
     request: Request,
+    background_tasks: BackgroundTasks,
     x_hub_signature_256: str | None = Header(default=None),
     org_id: str | None = Query(default=None),
 ):
@@ -377,11 +398,10 @@ async def whatsapp_inbound(
     except json.JSONDecodeError:
         return _envelope(400, "Malformed JSON body", "INVALID_PAYLOAD")
 
-    normalised = _normalise_whatsapp_payload(payload)
-    result = await _match_and_ingest(channel=DispatchChannel.WHATSAPP, payload=normalised, org_hint=org_id)
-    if not result.get("matched"):
-        return JSONResponse(status_code=202, content={"ok": True, **result})
-    return {"ok": True, **result, "message": "Quote ingested from WhatsApp"}
+    # Meta expects a fast 2xx acknowledgement. Signature and JSON are checked
+    # synchronously; vendor/RFQ matching and quote ingestion run after response.
+    background_tasks.add_task(_process_whatsapp_event, payload, org_id)
+    return JSONResponse(status_code=200, content={"ok": True, "accepted": True})
 
 
 @router.post("/email")
