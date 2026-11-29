@@ -52,11 +52,7 @@ class LLMResult:
 
 def is_mock_mode() -> bool:
     """True when the deterministic offline model should be used."""
-    if settings.mock_ai:
-        return True
-    if provider() == "gemini":
-        return not settings.gemini_api_key
-    return not settings.openai_api_key
+    return settings.mock_ai
 
 
 def provider() -> str:
@@ -222,6 +218,11 @@ async def complete_json(
             latency_ms=int((time.perf_counter() - started) * 1000),
             payload=payload,
         )
+
+    if provider() == "gemini" and not settings.gemini_api_key:
+        raise LLMError("GEMINI_API_KEY is not configured; refusing to fall back to mock AI")
+    if provider() == "openai" and not settings.openai_api_key:
+        raise LLMError("OPENAI_API_KEY is not configured; refusing to fall back to mock AI")
 
     attempts = max(1, int(settings.ai_max_retries))
     timeout = httpx.Timeout(settings.ai_timeout_seconds, connect=10.0)
