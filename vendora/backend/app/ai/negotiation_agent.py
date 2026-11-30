@@ -38,11 +38,12 @@ class NegotiationMessage:
 
 def _money(value: Decimal) -> str:
     """Indian digit grouping for ₹ amounts (145000 -> 1,45,000; 68.9 -> 68.90)."""
-    amount = Decimal(str(value))
-    has_paise = amount != amount.to_integral_value()
-    quantised = int(amount.quantize(Decimal("1"), rounding=ROUND_HALF_UP))
-    negative = quantised < 0
-    digits = str(abs(quantised))
+    amount = Decimal(str(value)).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+    negative = amount < 0
+    abs_amount = abs(amount)
+    integral = int(abs_amount.to_integral_value(rounding="ROUND_FLOOR"))
+    paise = int(((abs_amount - Decimal(integral)) * 100).quantize(Decimal("1"), rounding=ROUND_HALF_UP))
+    digits = str(integral)
     if len(digits) <= 3:
         grouped = digits
     else:
@@ -54,10 +55,7 @@ def _money(value: Decimal) -> str:
         if head:
             chunks.insert(0, head)
         grouped = ",".join(chunks + [tail])
-    suffix = ""
-    if has_paise:
-        paise = (abs(amount) - abs(amount).to_integral_value(rounding="ROUND_FLOOR")) * 100
-        suffix = f".{int(round(paise)):02d}"
+    suffix = f".{paise:02d}" if paise > 0 else ""
     return f"{'-' if negative else ''}{grouped}{suffix}"
 
 

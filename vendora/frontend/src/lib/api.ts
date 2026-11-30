@@ -34,10 +34,11 @@ import type {
 export const ACCESS_TOKEN_KEY = 'vendora.access_token';
 export const REFRESH_TOKEN_KEY = 'vendora.refresh_token';
 
-const API_BASE = (process.env.NEXT_PUBLIC_API_URL ?? '').replace(/\/$/, '');
+const RAW_API_BASE = (process.env.NEXT_PUBLIC_API_URL ?? '').replace(/\/$/, '');
+const API_BASE = /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/i.test(RAW_API_BASE) ? '' : RAW_API_BASE;
 const API_PREFIX = '/api/v1';
 
-/** Direct backend base (only used when NEXT_PUBLIC_API_URL points at a host). */
+/** Direct backend base (only used when NEXT_PUBLIC_API_URL points at a non-localhost host). */
 export function backendBase(): string {
   return API_BASE;
 }
@@ -157,8 +158,8 @@ interface RequestOptions {
 }
 
 function buildUrl(path: string, query?: RequestOptions['query']): string {
-  const prefix = path.startsWith('/webhooks') || path === '/health' ? '' : API_PREFIX;
-  const base = `${prefix}${path}`;
+  const prefix = path.startsWith('/webhooks') || path === '/health' || path === '/ready' ? '' : API_PREFIX;
+  const base = `${API_BASE}${prefix}${path}`;
   if (!query) return base;
   const params = new URLSearchParams();
   Object.entries(query).forEach(([key, value]) => {

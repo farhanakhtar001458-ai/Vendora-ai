@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 import uuid
 from datetime import datetime
 from decimal import Decimal
@@ -70,6 +71,15 @@ class UserInviteRequest(BaseModel):
     role: UserRole
     password: str | None = Field(default=None, min_length=8, max_length=128)
 
+    @field_validator("password")
+    @classmethod
+    def _password_strength(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        if not re.search(r"[A-Za-z]", value) or not re.search(r"\d", value):
+            raise ValueError("Password must contain at least one letter and one digit")
+        return value
+
 
 class UserInviteResponse(UserOut):
     temporary_password: str | None = None
@@ -80,6 +90,15 @@ class UserUpdateRequest(BaseModel):
     role: UserRole | None = None
     is_active: bool | None = None
     password: str | None = Field(default=None, min_length=8, max_length=128)
+
+    @field_validator("password")
+    @classmethod
+    def _password_strength(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        if not re.search(r"[A-Za-z]", value) or not re.search(r"\d", value):
+            raise ValueError("Password must contain at least one letter and one digit")
+        return value
 
 
 class OrgWithUsers(BaseModel):

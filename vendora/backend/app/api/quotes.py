@@ -9,7 +9,7 @@ from sqlalchemy import func, select
 
 from app.auth.dependencies import CurrentOrg, CurrentUser, DbSession
 from app.enums import AuditAction, DispatchChannel, QuoteStatus
-from app.models import Quote
+from app.models import Quote, Vendor
 from app.schemas.common import ListEnvelope, page_bounds
 from app.schemas.quote import (
     QuoteCreate,
@@ -196,7 +196,10 @@ async def get_quote(
     quote_id: uuid.UUID, organization: CurrentOrg, _user: CurrentUser, db: DbSession
 ) -> QuoteOut:
     quote = await get_quote_for_org(db, org_id=organization.id, quote_id=quote_id)
-    return QuoteOut(**quote_to_out(quote))
+    vendor = (
+        await db.execute(select(Vendor).where(Vendor.id == quote.vendor_id, Vendor.org_id == organization.id))
+    ).scalar_one_or_none()
+    return QuoteOut(**quote_to_out(quote, vendor=vendor))
 
 
 @router.patch("/quotes/{quote_id}/status", response_model=QuoteOut)
@@ -240,7 +243,10 @@ async def set_quote_status(
         )
     await db.commit()
     await db.refresh(quote)
-    return QuoteOut(**quote_to_out(quote))
+    vendor = (
+        await db.execute(select(Vendor).where(Vendor.id == quote.vendor_id, Vendor.org_id == organization.id))
+    ).scalar_one_or_none()
+    return QuoteOut(**quote_to_out(quote, vendor=vendor))
 
 
 @router.get("/quotes/{quote_id}/file", response_model=QuoteFileOut)

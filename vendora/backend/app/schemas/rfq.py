@@ -52,13 +52,31 @@ class RfqCreate(BaseModel):
 class RfqUpdate(BaseModel):
     title: str | None = Field(default=None, min_length=3, max_length=200)
     item_name: str | None = Field(default=None, min_length=2, max_length=200)
-    quantity: float | None = Field(default=None, gt=0)
+    quantity: float | None = Field(default=None, gt=0, le=100_000_000)
     unit: str | None = Field(default=None, min_length=1, max_length=24)
     specs: str | None = Field(default=None, max_length=4000)
     target_budget: float | None = Field(default=None, ge=0)
     deadline: date | None = None
     vendor_ids: list[uuid.UUID] | None = Field(default=None, min_length=1, max_length=10)
     channels: DispatchChannel | None = None
+
+    @field_validator("unit")
+    @classmethod
+    def _unit_upper(cls, value: str | None) -> str | None:
+        return value.strip().upper() if value is not None else None
+
+    @field_validator("channels")
+    @classmethod
+    def _channel_allowed(cls, value: DispatchChannel | None) -> DispatchChannel | None:
+        if value == DispatchChannel.MANUAL:
+            raise ValueError("channels must be EMAIL, WHATSAPP or BOTH")
+        return value
+
+    @model_validator(mode="after")
+    def _unique_vendors(self) -> RfqUpdate:
+        if self.vendor_ids is not None and len(set(self.vendor_ids)) != len(self.vendor_ids):
+            raise ValueError("vendor_ids must be unique")
+        return self
 
 
 class RfqOut(BaseModel):

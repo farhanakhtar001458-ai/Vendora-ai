@@ -32,7 +32,7 @@ def upgrade() -> None:
         sa.Column("approval_threshold_amount", sa.Numeric(precision=14, scale=2), nullable=False),
         sa.Column("currency", sa.String(length=8), nullable=False),
         sa.Column("is_active", sa.Boolean(), nullable=False),
-        sa.Column("created_at", sa.DateTime(timezone=True), server_default=sa.text("now()"), nullable=False),
+        sa.Column("created_at", sa.DateTime(timezone=True), server_default=sa.text("CURRENT_TIMESTAMP"), nullable=False),
         sa.CheckConstraint(
             "approval_threshold_amount >= 0", name=op.f("ck_organizations_threshold_non_negative")
         ),
@@ -52,7 +52,7 @@ def upgrade() -> None:
         ),
         sa.Column("is_active", sa.Boolean(), nullable=False),
         sa.Column("last_login_at", sa.DateTime(timezone=True), nullable=True),
-        sa.Column("created_at", sa.DateTime(timezone=True), server_default=sa.text("now()"), nullable=False),
+        sa.Column("created_at", sa.DateTime(timezone=True), server_default=sa.text("CURRENT_TIMESTAMP"), nullable=False),
         sa.ForeignKeyConstraint(
             ["org_id"], ["organizations.id"], name=op.f("fk_users_org_id_organizations"), ondelete="CASCADE"
         ),
@@ -76,7 +76,7 @@ def upgrade() -> None:
         sa.Column("rating", sa.Numeric(precision=3, scale=1), nullable=False),
         sa.Column("avg_delivery_days", sa.Integer(), nullable=False),
         sa.Column("is_archived", sa.Boolean(), nullable=False),
-        sa.Column("created_at", sa.DateTime(timezone=True), server_default=sa.text("now()"), nullable=False),
+        sa.Column("created_at", sa.DateTime(timezone=True), server_default=sa.text("CURRENT_TIMESTAMP"), nullable=False),
         sa.CheckConstraint("rating >= 0 AND rating <= 5", name=op.f("ck_vendors_rating_range")),
         sa.ForeignKeyConstraint(
             ["org_id"], ["organizations.id"], name=op.f("fk_vendors_org_id_organizations"), ondelete="CASCADE"
@@ -106,6 +106,7 @@ def upgrade() -> None:
                 "VENDOR_UPDATED",
                 "VENDOR_ARCHIVED",
                 "RFQ_CREATED",
+                "RFQ_UPDATED",
                 "RFQ_DISPATCHED",
                 "RFQ_CANCELLED",
                 "QUOTE_RECEIVED",
@@ -116,6 +117,7 @@ def upgrade() -> None:
                 "NEGOTIATION_SENT",
                 "PO_CREATED",
                 "PO_APPROVED",
+                "PO_CANCELLED",
                 "PO_PDF_GENERATED",
                 "EXPORT_REQUESTED",
                 name="audit_action",
@@ -132,7 +134,7 @@ def upgrade() -> None:
             nullable=False,
         ),
         sa.Column("ip_address", sa.String(length=64), nullable=True),
-        sa.Column("created_at", sa.DateTime(timezone=True), server_default=sa.text("now()"), nullable=False),
+        sa.Column("created_at", sa.DateTime(timezone=True), server_default=sa.text("CURRENT_TIMESTAMP"), nullable=False),
         sa.ForeignKeyConstraint(
             ["org_id"],
             ["organizations.id"],
@@ -182,7 +184,7 @@ def upgrade() -> None:
         ),
         sa.Column("dispatched_at", sa.DateTime(timezone=True), nullable=True),
         sa.Column("closed_at", sa.DateTime(timezone=True), nullable=True),
-        sa.Column("created_at", sa.DateTime(timezone=True), server_default=sa.text("now()"), nullable=False),
+        sa.Column("created_at", sa.DateTime(timezone=True), server_default=sa.text("CURRENT_TIMESTAMP"), nullable=False),
         sa.CheckConstraint("quantity > 0", name=op.f("ck_rfqs_quantity_positive")),
         sa.ForeignKeyConstraint(
             ["created_by"], ["users.id"], name=op.f("fk_rfqs_created_by_users"), ondelete="RESTRICT"
@@ -249,7 +251,7 @@ def upgrade() -> None:
             ),
             nullable=False,
         ),
-        sa.Column("created_at", sa.DateTime(timezone=True), server_default=sa.text("now()"), nullable=False),
+        sa.Column("created_at", sa.DateTime(timezone=True), server_default=sa.text("CURRENT_TIMESTAMP"), nullable=False),
         sa.ForeignKeyConstraint(
             ["org_id"], ["organizations.id"], name=op.f("fk_quotes_org_id_organizations"), ondelete="CASCADE"
         ),
@@ -296,7 +298,7 @@ def upgrade() -> None:
         sa.Column("dispatch_reference", sa.String(length=120), nullable=True),
         sa.Column("last_error", sa.Text(), nullable=True),
         sa.Column("dispatched_at", sa.DateTime(timezone=True), nullable=True),
-        sa.Column("created_at", sa.DateTime(timezone=True), server_default=sa.text("now()"), nullable=False),
+        sa.Column("created_at", sa.DateTime(timezone=True), server_default=sa.text("CURRENT_TIMESTAMP"), nullable=False),
         sa.ForeignKeyConstraint(
             ["org_id"],
             ["organizations.id"],
@@ -362,7 +364,7 @@ def upgrade() -> None:
         ),
         sa.Column("sent_at", sa.DateTime(timezone=True), nullable=True),
         sa.Column("dispatch_reference", sa.String(length=120), nullable=True),
-        sa.Column("created_at", sa.DateTime(timezone=True), server_default=sa.text("now()"), nullable=False),
+        sa.Column("created_at", sa.DateTime(timezone=True), server_default=sa.text("CURRENT_TIMESTAMP"), nullable=False),
         sa.ForeignKeyConstraint(
             ["org_id"],
             ["organizations.id"],
@@ -419,7 +421,7 @@ def upgrade() -> None:
         sa.Column("approved_by", sa.Uuid(), nullable=True),
         sa.Column("approved_at", sa.DateTime(timezone=True), nullable=True),
         sa.Column("created_by", sa.Uuid(), nullable=True),
-        sa.Column("created_at", sa.DateTime(timezone=True), server_default=sa.text("now()"), nullable=False),
+        sa.Column("created_at", sa.DateTime(timezone=True), server_default=sa.text("CURRENT_TIMESTAMP"), nullable=False),
         sa.ForeignKeyConstraint(
             ["approved_by"],
             ["users.id"],

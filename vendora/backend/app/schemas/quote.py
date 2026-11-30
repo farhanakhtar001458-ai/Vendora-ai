@@ -17,7 +17,7 @@ class QuoteCreate(BaseModel):
     gst_percent: float = Field(default=18, ge=0, le=28)
     freight_cost: float = Field(default=0, ge=0, le=10_000_000)
     credit_days: int = Field(default=0, ge=0, le=365)
-    delivery_days: int = Field(default=7, ge=1, le=365)
+    delivery_days: int = Field(default=7, ge=0, le=365)
     validity_date: date | None = None
     raw_text: str | None = Field(default=None, max_length=20_000)
 
@@ -49,6 +49,7 @@ class QuoteOut(BaseModel):
     vendor_name: str
     vendor_rating: float | None = None
     unit_price: float
+    quantity: float | None = None
     gst_percent: float
     freight_cost: float
     subtotal: float
@@ -83,6 +84,13 @@ class QuoteOut(BaseModel):
     def _numbers(cls, value: object) -> float:
         if value is None:
             return 0.0
+        return float(Decimal(str(value)))
+
+    @field_validator("quantity", mode="before")
+    @classmethod
+    def _optional_quantity(cls, value: object) -> float | None:
+        if value is None:
+            return None
         return float(Decimal(str(value)))
 
     @field_validator("vendor_rating", mode="before")

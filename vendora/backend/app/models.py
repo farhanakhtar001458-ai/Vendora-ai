@@ -85,7 +85,7 @@ class Organization(Base, TimestampMixin):
     currency: Mapped[str] = mapped_column(String(8), nullable=False, default="INR")
     is_active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
 
-    users: Mapped[list[User]] = relationship(back_populates="organization")
+    users: Mapped[list[User]] = relationship(back_populates="organization", passive_deletes=True)
 
     __table_args__ = (CheckConstraint("approval_threshold_amount >= 0", name="threshold_non_negative"),)
 
@@ -199,13 +199,13 @@ class RfqVendor(Base):
             ["rfq_id", "org_id"],
             ["rfqs.id", "rfqs.org_id"],
             ondelete="CASCADE",
-            name="fk_%(table_name)s_rfq_org",
+            name="fk_rfq_vendors_rfq_id_org",
         ),
         ForeignKeyConstraint(
             ["vendor_id", "org_id"],
             ["vendors.id", "vendors.org_id"],
             ondelete="CASCADE",
-            name="fk_%(table_name)s_vendor_org",
+            name="fk_rfq_vendors_vendor_id_org",
         ),
         UniqueConstraint("rfq_id", "vendor_id", name="uq_rfq_vendors_rfq_vendor"),
         Index("ix_rfq_vendors_org_id", "org_id"),
@@ -247,13 +247,13 @@ class Quote(Base, TimestampMixin):
             ["rfq_id", "org_id"],
             ["rfqs.id", "rfqs.org_id"],
             ondelete="CASCADE",
-            name="fk_%(table_name)s_rfq_org",
+            name="fk_quotes_rfq_id_org",
         ),
         ForeignKeyConstraint(
             ["vendor_id", "org_id"],
             ["vendors.id", "vendors.org_id"],
             ondelete="CASCADE",
-            name="fk_%(table_name)s_vendor_org",
+            name="fk_quotes_vendor_id_org",
         ),
         UniqueConstraint("id", "org_id", name="uq_quotes_id_org_id"),
         Index("ix_quotes_org_id", "org_id"),
@@ -286,14 +286,24 @@ class NegotiationDraft(Base, TimestampMixin):
     quote: Mapped[Quote] = relationship(lazy="selectin", overlaps="rfq,vendor")
 
     __table_args__ = (
-        ForeignKeyConstraint(["rfq_id", "org_id"], ["rfqs.id", "rfqs.org_id"], ondelete="CASCADE"),
+        ForeignKeyConstraint(
+            ["rfq_id", "org_id"],
+            ["rfqs.id", "rfqs.org_id"],
+            ondelete="CASCADE",
+            name="fk_negotiation_drafts_rfq_id_org",
+        ),
         ForeignKeyConstraint(
             ["quote_id", "org_id"],
             ["quotes.id", "quotes.org_id"],
             ondelete="CASCADE",
-            name="fk_%(table_name)s_quote_org",
+            name="fk_negotiation_drafts_quote_id_org",
         ),
-        ForeignKeyConstraint(["vendor_id", "org_id"], ["vendors.id", "vendors.org_id"], ondelete="CASCADE"),
+        ForeignKeyConstraint(
+            ["vendor_id", "org_id"],
+            ["vendors.id", "vendors.org_id"],
+            ondelete="CASCADE",
+            name="fk_negotiation_drafts_vendor_id_org",
+        ),
         Index("ix_negotiation_drafts_org_id", "org_id"),
         Index("ix_negotiation_drafts_rfq_id", "rfq_id"),
     )
@@ -323,14 +333,24 @@ class PurchaseOrder(Base, TimestampMixin):
     approver: Mapped[User | None] = relationship(foreign_keys=[approved_by], lazy="selectin")
 
     __table_args__ = (
-        ForeignKeyConstraint(["rfq_id", "org_id"], ["rfqs.id", "rfqs.org_id"], ondelete="CASCADE"),
+        ForeignKeyConstraint(
+            ["rfq_id", "org_id"],
+            ["rfqs.id", "rfqs.org_id"],
+            ondelete="CASCADE",
+            name="fk_purchase_orders_rfq_id_org",
+        ),
         ForeignKeyConstraint(
             ["winning_quote_id", "org_id"],
             ["quotes.id", "quotes.org_id"],
             ondelete="CASCADE",
-            name="fk_%(table_name)s_quote_org",
+            name="fk_purchase_orders_winning_quote_id_org",
         ),
-        ForeignKeyConstraint(["vendor_id", "org_id"], ["vendors.id", "vendors.org_id"], ondelete="CASCADE"),
+        ForeignKeyConstraint(
+            ["vendor_id", "org_id"],
+            ["vendors.id", "vendors.org_id"],
+            ondelete="CASCADE",
+            name="fk_purchase_orders_vendor_id_org",
+        ),
         UniqueConstraint("org_id", "po_number", name="uq_purchase_orders_org_id_po_number"),
         Index("ix_purchase_orders_org_id", "org_id"),
         Index("ix_purchase_orders_org_status", "org_id", "status"),

@@ -17,6 +17,7 @@ from app.storage.storage_service import (
     storage_backend,
     verify_local_url,
 )
+from app.utils import sanitize_filename
 
 logger = logging.getLogger("vendora.storage.downlink")
 
@@ -69,8 +70,19 @@ async def download_local(
             content={"detail": "Document not found", "code": "FILE_NOT_FOUND", "fields": None},
         )
 
-    filename = download or path.name
-    media_type = "application/pdf" if filename.lower().endswith(".pdf") else "application/octet-stream"
+    filename = sanitize_filename(download or path.name)
+    ext = path.suffix.lower().lstrip(".")
+    mime_map = {
+        "pdf": "application/pdf",
+        "xlsx": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        "xls": "application/vnd.ms-excel",
+        "csv": "text/csv",
+        "txt": "text/plain",
+        "png": "image/png",
+        "jpg": "image/jpeg",
+        "jpeg": "image/jpeg",
+    }
+    media_type = mime_map.get(ext, "application/octet-stream")
     return FileResponse(
         path,
         media_type=media_type,

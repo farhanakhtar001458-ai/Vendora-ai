@@ -68,14 +68,37 @@ async def recalculate_rfq_scores(
     db: AsyncSession, rfq: Rfq, quotes: list[Quote] | None = None
 ) -> dict[uuid.UUID, ScoreResult]:
     """Persist `ai_score` for every quote of `rfq` (no commit; caller decides)."""
-    if quotes is None:
-        from sqlalchemy import select
+    from sqlalchemy import select
+    from sqlalchemy.orm import selectinload
 
+    if quotes is None:
         quotes = list(
-            (await db.execute(select(Quote).where(Quote.rfq_id == rfq.id, Quote.org_id == rfq.org_id)))
+            (
+                await db.execute(
+                    select(Quote)
+                    .options(selectinload(Quote.vendor))
+                    .where(Quote.rfq_id == rfq.id, Quote.org_id == rfq.org_id)
+                )
+            )
             .scalars()
             .all()
         )
+    else:
+        missing_vendor_ids = {q.vendor_id for q in quotes if _vendor_of(q) is None}
+        if missing_vendor_ids:
+            vendors = {
+                v.id: v
+                for v in (
+                    await db.execute(
+                        select(Vendor).where(Vendor.id.in_(missing_vendor_ids), Vendor.org_id == rfq.org_id)
+                    )
+                )
+                .scalars()
+                .all()
+            }
+            for q in quotes:
+                if _vendor_of(q) is None and q.vendor_id in vendors:
+                    q.vendor = vendors[q.vendor_id]
     scores = compute_scores(rfq, quotes)
     for quote in quotes:
         result = scores.get(quote.id)

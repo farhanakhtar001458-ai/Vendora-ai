@@ -18,9 +18,13 @@ import type { AuditLog } from '@/types/api';
 
 const ICONS: Record<string, { icon: React.ElementType; tone: string; label: string }> = {
   RFQ_CREATED: { icon: FileText, tone: 'text-accent', label: 'RFQ created' },
+  RFQ_UPDATED: { icon: FileText, tone: 'text-ink-secondary', label: 'RFQ updated' },
   RFQ_DISPATCHED: { icon: Send, tone: 'text-accent', label: 'RFQ dispatched' },
+  RFQ_CANCELLED: { icon: XCircle, tone: 'text-danger', label: 'RFQ cancelled' },
   QUOTE_RECEIVED: { icon: MessageSquare, tone: 'text-ink-secondary', label: 'Quote received' },
+  QUOTE_UPLOADED: { icon: Download, tone: 'text-ink-secondary', label: 'Quote uploaded' },
   QUOTE_PARSED: { icon: Sparkles, tone: 'text-accent', label: 'Quote parsed by AI' },
+  QUOTE_REJECTED: { icon: XCircle, tone: 'text-danger', label: 'Quote rejected' },
   NEGOTIATION_DRAFTED: { icon: Sparkles, tone: 'text-warning', label: 'Counter-offer drafted' },
   NEGOTIATION_SENT: { icon: Send, tone: 'text-warning', label: 'Counter-offer sent' },
   PO_CREATED: { icon: Banknote, tone: 'text-ink-secondary', label: 'Purchase order created' },

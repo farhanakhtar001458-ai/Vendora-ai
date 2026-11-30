@@ -295,6 +295,7 @@ def quote_to_out(quote: Quote, *, vendor: Vendor | None = None) -> dict[str, Any
         "vendor_name": subject_vendor.company_name if subject_vendor else "Unknown vendor",
         "vendor_rating": float(subject_vendor.rating) if subject_vendor else None,
         "unit_price": float(unit_price),
+        "quantity": float(quantity),
         "gst_percent": float(gst_percent),
         "freight_cost": float(freight),
         "subtotal": float(subtotal),

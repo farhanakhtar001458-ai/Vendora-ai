@@ -6,7 +6,7 @@ same organisation, users, vendors, RFQs and quotes.
 
 from __future__ import annotations
 
-from datetime import date, timedelta
+from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 
 from sqlalchemy import select
@@ -21,6 +21,7 @@ from app.enums import (
     UserRole,
 )
 from app.models import Organization, Quote, Rfq, RfqVendor, User, Vendor
+from app.services import scoring_service
 from app.services.costing import compute_landed_cost
 
 DEMO_ORG = {
@@ -271,9 +272,10 @@ async def seed_database(session: AsyncSession, *, with_quotes: bool = True) -> d
             await session.flush()
         vendors[company] = vendor
 
+    today = datetime.now(UTC).date()
     created_rfqs: list[Rfq] = []
     for index, spec in enumerate(RFQ_SEED, start=1):
-        code = f"VND-RFQ-{date.today().year}-{index:04d}"
+        code = f"VND-RFQ-{today.year}-{index:04d}"
         rfq = (
             await session.execute(select(Rfq).where(Rfq.org_id == org.id, Rfq.rfq_code == code))
         ).scalar_one_or_none()
@@ -288,7 +290,7 @@ async def seed_database(session: AsyncSession, *, with_quotes: bool = True) -> d
                 unit=spec["unit"],
                 specs=spec["specs"],
                 target_budget=spec["target_budget"],
-                deadline=date.today() + timedelta(days=spec["deadline_days"]),
+                deadline=today + timedelta(days=spec["deadline_days"]),
                 status=spec["status"],
             )
             session.add(rfq)
@@ -307,6 +309,7 @@ async def seed_database(session: AsyncSession, *, with_quotes: bool = True) -> d
                 )
             await session.flush()
 
+            seeded_quotes: list[Quote] = []
             if with_quotes:
                 for row in spec["quotes"]:
                     vendor_name, unit_price, gst, freight, credit, delivery, confidence, anomalies = row
@@ -318,32 +321,35 @@ async def seed_database(session: AsyncSession, *, with_quotes: bool = True) -> d
                         freight_cost=Decimal(freight),
                         gst_percent=Decimal(gst),
                     )
-                    session.add(
-                        Quote(
-                            org_id=org.id,
-                            rfq_id=rfq.id,
-                            vendor_id=vendor_obj.id,
-                            unit_price=unit_price_d,
-                            gst_percent=Decimal(gst),
-                            freight_cost=Decimal(freight),
-                            quantity=rfq.quantity,
-                            total_landed_cost=landed,
-                            credit_days=credit,
-                            delivery_days=delivery,
-                            validity_date=date.today() + timedelta(days=21),
-                            ai_score=Decimal("0.00"),
-                            confidence_score=Decimal(str(confidence)),
-                            anomalies_json=anomalies,
-                            raw_text=(
-                                f"Quotation from {vendor_name} for {rfq.item_name}: "
-                                f"rate {unit_price}/unit, freight {freight}, GST {gst}%, "
-                                f"payment {credit} days, delivery {delivery} days."
-                            ),
-                            status=QuoteStatus.PARSED,
-                            source_channel=DispatchChannel.EMAIL,
-                        )
+                    quote_row = Quote(
+                        org_id=org.id,
+                        rfq_id=rfq.id,
+                        vendor_id=vendor_obj.id,
+                        unit_price=unit_price_d,
+                        gst_percent=Decimal(gst),
+                        freight_cost=Decimal(freight),
+                        quantity=rfq.quantity,
+                        total_landed_cost=landed,
+                        credit_days=credit,
+                        delivery_days=delivery,
+                        validity_date=today + timedelta(days=21),
+                        ai_score=Decimal("0.00"),
+                        confidence_score=Decimal(str(confidence)),
+                        anomalies_json=anomalies,
+                        raw_text=(
+                            f"Quotation from {vendor_name} for {rfq.item_name}: "
+                            f"rate {unit_price}/unit, freight {freight}, GST {gst}%, "
+                            f"payment {credit} days, delivery {delivery} days."
+                        ),
+                        status=QuoteStatus.PARSED,
+                        source_channel=DispatchChannel.EMAIL,
                     )
+                    quote_row.vendor = vendor_obj
+                    session.add(quote_row)
+                    seeded_quotes.append(quote_row)
             await session.flush()
+            if seeded_quotes:
+                await scoring_service.recalculate_rfq_scores(session, rfq, seeded_quotes)
         created_rfqs.append(rfq)
 
     await session.commit()

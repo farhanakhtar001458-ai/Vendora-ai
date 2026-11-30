@@ -268,11 +268,15 @@ export default function RfqDetailPage({ params }: { params: Promise<{ id: string
               <Button icon={Send} loading={dispatching} onClick={() => void dispatch()}>
                 Dispatch
               </Button>
-            ) : (
-              <Button icon={Plus} onClick={() => setUploadOpen(true)} disabled={isLocked}>
-                Add quote
-              </Button>
-            )}
+            ) : null}
+            <Button
+              variant={rfq.status === 'DRAFT' ? 'secondary' : 'primary'}
+              icon={Plus}
+              onClick={() => setUploadOpen(true)}
+              disabled={isLocked}
+            >
+              Add quote
+            </Button>
           </>
         }
       />
@@ -637,7 +641,7 @@ function QuoteRow({
           </div>
           <p className="vnd-num mt-0.5 text-[11px] text-ink-secondary">
             {formatMoney(quote.unit_price, currency, { decimals: 2 })} / {rfqUnit.toLowerCase()} ×{' '}
-            {formatNumber(rfqQuantity, 0)} · GST {quote.gst_percent}% · freight{' '}
+            {formatNumber(quote.quantity ?? rfqQuantity, 0)} · GST {quote.gst_percent}% · freight{' '}
             {formatMoney(quote.freight_cost, currency)} · {quote.delivery_days}d delivery · {quote.credit_days}d credit
           </p>
           {quote.anomalies.length > 0 ? (

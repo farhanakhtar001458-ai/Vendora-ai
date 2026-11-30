@@ -174,9 +174,28 @@ async def update_vendor(
     changes = payload.model_dump(exclude_unset=True)
     if not changes:
         raise bad_request("No fields supplied", code="EMPTY_UPDATE")
+    if "company_name" in changes and changes["company_name"] is not None:
+        cleaned_name = changes["company_name"].strip()
+        duplicate = (
+            await db.execute(
+                select(func.count())
+                .select_from(Vendor)
+                .where(
+                    Vendor.org_id == organization.id,
+                    Vendor.id != vendor.id,
+                    func.lower(Vendor.company_name) == cleaned_name.lower(),
+                    Vendor.is_archived.is_(False),
+                )
+            )
+        ).scalar_one()
+        if duplicate:
+            raise conflict("A vendor with this company name already exists", code="VENDOR_EXISTS")
+        changes["company_name"] = cleaned_name
     if "email" in changes and changes["email"] is not None:
         changes["email"] = str(changes["email"]).lower()
     for field, value in changes.items():
+        if value is None and field in {"company_name", "rating", "avg_delivery_days", "is_archived"}:
+            continue
         setattr(vendor, field, value)
 
     await audit_quietly(

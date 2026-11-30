@@ -9,7 +9,7 @@ from fastapi.responses import Response
 from sqlalchemy import func, or_, select
 
 from app.auth.dependencies import CurrentOrg, CurrentUser, DbSession
-from app.enums import PoStatus
+from app.enums import AuditAction, PoStatus
 from app.models import Organization, PurchaseOrder, Quote, Rfq, User, Vendor
 from app.schemas.common import ListEnvelope, page_bounds
 from app.schemas.purchase_order import (
@@ -141,6 +141,18 @@ async def export_pos(
         fmt=format,
         currency=organization.currency,  # type: ignore[arg-type]
     )
+    from app.services.rfq_service import audit_quietly
+
+    await audit_quietly(
+        db,
+        org_id=organization.id,
+        user_id=_user.id,
+        action=AuditAction.EXPORT_REQUESTED,
+        entity_type="purchase_order",
+        entity_id=None,
+        metadata={"count": len(payload), "format": format},
+    )
+    await db.commit()
     return Response(
         content=content,
         media_type=media_type,
@@ -293,7 +305,16 @@ async def download_pdf(po_id: uuid.UUID, organization: CurrentOrg, _user: Curren
     organization_row = (
         await db.execute(select(Organization).where(Organization.id == organization.id))
     ).scalar_one()
+    rfq = (await db.execute(select(Rfq).where(Rfq.id == po.rfq_id))).scalar_one_or_none()
+    quote = (await db.execute(select(Quote).where(Quote.id == po.winning_quote_id))).scalar_one_or_none()
+    vendor = (await db.execute(select(Vendor).where(Vendor.id == po.vendor_id))).scalar_one_or_none()
     po.organization = organization_row
+    if rfq is not None:
+        po.rfq = rfq
+    if quote is not None:
+        po.winning_quote = quote
+    if vendor is not None:
+        po.vendor = vendor
     pdf_bytes, filename = await po_pdf_bytes(po)
     return Response(
         content=pdf_bytes,

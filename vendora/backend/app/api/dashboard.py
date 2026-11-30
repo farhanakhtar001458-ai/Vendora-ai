@@ -149,13 +149,6 @@ async def summary(organization: CurrentOrg, _user: CurrentUser, db: DbSession) -
         if len(quotes) < 2:
             decided_count += 1
             continue
-        landed = sorted(Decimal(str(q.total_landed_cost)) for q in quotes)
-        saving = landed[-1] - landed[0]
-        if landed[-1] > 0:
-            savings_percent_total += (saving / landed[-1]) * Decimal("100")
-        savings_amount += saving
-        decided_count += 1
-
         po = (
             (
                 await db.execute(
@@ -168,6 +161,17 @@ async def summary(organization: CurrentOrg, _user: CurrentUser, db: DbSession) -
             .scalars()
             .first()
         )
+        highest_landed = max(Decimal(str(q.total_landed_cost)) for q in quotes)
+        lowest_landed = min(Decimal(str(q.total_landed_cost)) for q in quotes)
+        winning_landed = Decimal(str(po.total_amount)) if po is not None else lowest_landed
+        saving = highest_landed - winning_landed
+        if saving <= Decimal("0"):
+            saving = max(Decimal("0"), highest_landed - lowest_landed)
+        if highest_landed > 0:
+            savings_percent_total += (saving / highest_landed) * Decimal("100")
+        savings_amount += saving
+        decided_count += 1
+
         when = (po.approved_at or po.created_at) if po is not None else rfq.created_at
         month_savings[(when.year, when.month)] += saving
 

@@ -182,6 +182,7 @@ async def reset_demo(_user: CurrentUser) -> dict[str, Any]:
 
 def _quotation_pdf(*, rfq: Rfq, vendor: Vendor, text: str) -> tuple[bytes, str]:
     """Render a believable vendor quotation PDF from the simulated reply text."""
+    import html
     import io
 
     from reportlab.lib.pagesizes import A4
@@ -209,14 +210,16 @@ def _quotation_pdf(*, rfq: Rfq, vendor: Vendor, text: str) -> tuple[bytes, str]:
             ("FONTSIZE", (0, 0), (-1, -1), 9),
         ]
     )
+    safe_company = html.escape(vendor.company_name or "Vendor", quote=True)
+    safe_body = html.escape(text[:1800], quote=True).replace("\n", "<br/>")
     doc.build(
         [
-            Paragraph(f"<b>{vendor.company_name}</b>", styles["Title"]),
+            Paragraph(f"<b>{safe_company}</b>", styles["Title"]),
             Paragraph("Quotation", styles["Heading2"]),
             Spacer(1, 10),
             table,
             Spacer(1, 14),
-            Paragraph(text.replace("\n", "<br/>")[:1800], styles["BodyText"]),
+            Paragraph(safe_body, styles["BodyText"]),
         ]
     )
     return buffer.getvalue(), f"quotation-{rfq.rfq_code.lower()}.pdf"

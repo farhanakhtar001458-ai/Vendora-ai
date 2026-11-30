@@ -133,6 +133,7 @@ export interface Quote {
   vendor_name: string;
   vendor_rating: number | null;
   unit_price: number;
+  quantity?: number | null;
   gst_percent: number;
   freight_cost: number;
   subtotal: number;

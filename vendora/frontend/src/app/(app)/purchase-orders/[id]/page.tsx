@@ -155,7 +155,7 @@ export default function PurchaseOrderPage({ params }: { params: Promise<{ id: st
         actions={
           <>
             <StatusPill label={PO_STATUS_LABELS[po.status]} tone={TONE[po.status]} />
-            {po.has_pdf || po.status !== 'PENDING_APPROVAL' ? (
+            {po.has_pdf ? (
               <Button variant="secondary" icon={Download} loading={downloading} onClick={() => void download()}>
                 PDF
               </Button>
@@ -165,7 +165,9 @@ export default function PurchaseOrderPage({ params }: { params: Promise<{ id: st
                 Approve
               </Button>
             ) : null}
-            {po.status === 'PENDING_APPROVAL' && user && ['ADMIN', 'BUYER'].includes(user.role) ? (
+            {(po.status === 'PENDING_APPROVAL' || po.status === 'APPROVED') &&
+            user &&
+            ['ADMIN', 'APPROVER'].includes(user.role) ? (
               <Button variant="danger" icon={XCircle} onClick={() => void cancel()}>
                 Cancel
               </Button>
