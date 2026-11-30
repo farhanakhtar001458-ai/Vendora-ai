@@ -344,7 +344,8 @@ async def get_download_url(
         client = _s3_client()
         params: dict[str, Any] = {"Bucket": settings.s3_bucket, "Key": key}
         if filename:
-            params["ResponseContentDisposition"] = f'attachment; filename="{filename}"'
+            safe_disp = sanitize_filename(filename)
+            params["ResponseContentDisposition"] = f'attachment; filename="{safe_disp}"'
         try:
             return client.generate_presigned_url(
                 "get_object",

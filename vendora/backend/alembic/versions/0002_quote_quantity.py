@@ -21,21 +21,30 @@ depends_on: str | Sequence[str] | None = None
 
 
 def upgrade() -> None:
-    op.add_column(
-        "quotes",
-        sa.Column("quantity", sa.Numeric(14, 3), nullable=False, server_default="1.000"),
-    )
-    # Backfill from the owning RFQ so landed-cost maths stay coherent.
+    with op.batch_alter_table("quotes", schema=None) as batch_op:
+        batch_op.add_column(
+            sa.Column("quantity", sa.Numeric(14, 3), nullable=False, server_default="1.000"),
+        )
+    # Backfill from the owning RFQ so landed-cost maths stay coherent (ANSI SQL).
     op.execute(
         """
-        UPDATE quotes AS q
-        SET quantity = r.quantity
-        FROM rfqs AS r
-        WHERE q.rfq_id = r.id
+        UPDATE quotes
+        SET quantity = (
+            SELECT rfqs.quantity
+            FROM rfqs
+            WHERE rfqs.id = quotes.rfq_id
+        )
+        WHERE EXISTS (
+            SELECT 1
+            FROM rfqs
+            WHERE rfqs.id = quotes.rfq_id
+        )
         """
     )
-    op.alter_column("quotes", "quantity", server_default=None)
+    with op.batch_alter_table("quotes", schema=None) as batch_op:
+        batch_op.alter_column("quantity", existing_type=sa.Numeric(14, 3), server_default=None)
 
 
 def downgrade() -> None:
-    op.drop_column("quotes", "quantity")
+    with op.batch_alter_table("quotes", schema=None) as batch_op:
+        batch_op.drop_column("quantity")

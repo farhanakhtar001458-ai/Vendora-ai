@@ -29,8 +29,8 @@ export function ApprovalModal({
   const { po, vendor, quote } = detail;
   const currency = org?.currency ?? 'INR';
   const aboveThreshold = org ? po.total_amount > org.approval_threshold_amount : false;
-  const isApprover = user?.role === 'APPROVER';
-  const blocked = aboveThreshold && !isApprover;
+  const canSignOff = Boolean(user && (user.role === 'APPROVER' || user.role === 'ADMIN'));
+  const blocked = !canSignOff;
 
   return (
     <Modal
@@ -86,7 +86,7 @@ export function ApprovalModal({
               <span className="vnd-num font-medium text-ink">
                 {formatMoney(org?.approval_threshold_amount ?? 0, currency)}
               </span>
-              . {isApprover ? 'Your role may approve it.' : 'An APPROVER must sign off.'}
+              . {canSignOff ? 'Your role may approve it; this escalation will be recorded in the audit trail.' : 'An APPROVER or ADMIN must sign off.'}
             </p>
           </div>
         ) : null}

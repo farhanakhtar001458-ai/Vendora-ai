@@ -13,12 +13,24 @@ import tempfile
 import uuid
 from collections.abc import AsyncIterator
 from pathlib import Path
+from urllib.parse import parse_qs, urlparse
 
 import pytest
 
-TEST_DB_URL = os.environ.get(
-    "TEST_DATABASE_URL", "postgresql+asyncpg://postgres:@/vendora_test?host=/tmp/pgdata"
-)
+_TEST_TMP_DIR = Path(tempfile.mkdtemp(prefix="vendora-test-"))
+
+
+def _resolve_test_db_url() -> str:
+    explicit = os.environ.get("TEST_DATABASE_URL")
+    if explicit:
+        return explicit
+    pg_socket = Path("/tmp/pgdata/.s.PGSQL.5432")
+    if pg_socket.exists():
+        return "postgresql+asyncpg://postgres:@/vendora_test?host=/tmp/pgdata"
+    return f"sqlite+aiosqlite:///{_TEST_TMP_DIR / 'vendora_test.db'}"
+
+
+TEST_DB_URL = _resolve_test_db_url()
 os.environ.update(
     {
         "ENV": "test",
@@ -26,7 +38,7 @@ os.environ.update(
         "MOCK_AI": "true",
         "MOCK_EXTERNAL": "true",
         "STORAGE_BACKEND": "local",
-        "LOCAL_STORAGE_DIR": tempfile.mkdtemp(prefix="vendora-test-storage-"),
+        "LOCAL_STORAGE_DIR": str(_TEST_TMP_DIR / "storage"),
         "JWT_SECRET": "test-only-secret-not-used-in-production-0123456789",
         "RATE_LIMIT_PER_MINUTE": "10000",
         "INBOUND_EMAIL_SECRET": "test-inbound-secret",
@@ -46,9 +58,8 @@ from app.seeder import seed_database  # noqa: E402
 
 
 def _run_migrations() -> None:
-    from alembic.config import Config
-
     from alembic import command
+    from alembic.config import Config
 
     config = Config(str(BACKEND_DIR / "alembic.ini"))
     config.set_main_option("script_location", str(BACKEND_DIR / "alembic"))
@@ -56,21 +67,46 @@ def _run_migrations() -> None:
     command.upgrade(config, "head")
 
 
-@pytest.fixture(scope="session", autouse=True)
-def migrated_database() -> None:
-    """Drop and recreate the test schema from the Alembic migrations."""
-    import asyncpg  # local import: only needed for provisioning
+def _provision_postgres(dsn: str) -> None:
+    import asyncpg  # local import: only needed for PostgreSQL provisioning
+
+    parsed = urlparse(dsn.replace("postgresql+asyncpg://", "postgresql://", 1))
+    query = parse_qs(parsed.query)
+    host = query.get("host", [parsed.hostname or "localhost"])[0]
+    port = parsed.port or 5432
+    user = parsed.username or "postgres"
+    password = parsed.password
+    target_db = (parsed.path or "/vendora_test").lstrip("/") or "vendora_test"
 
     async def provision() -> None:
-        conn = await asyncpg.connect(host="/tmp/pgdata", user="postgres", database="postgres")
+        kwargs: dict[str, object] = {"host": host, "user": user, "database": "postgres"}
+        if not str(host).startswith("/"):
+            kwargs["port"] = port
+        if password:
+            kwargs["password"] = password
+        conn = await asyncpg.connect(**kwargs)
         try:
-            exists = await conn.fetchval("select 1 from pg_database where datname = 'vendora_test'")
+            exists = await conn.fetchval("SELECT 1 FROM pg_database WHERE datname = $1", target_db)
             if not exists:
-                await conn.execute("create database vendora_test")
+                safe_db = target_db.replace('"', '""')
+                await conn.execute(f'CREATE DATABASE "{safe_db}"')
         finally:
             await conn.close()
 
     asyncio.run(provision())
+
+
+@pytest.fixture(scope="session", autouse=True)
+def migrated_database() -> None:
+    """Drop and recreate the test schema from the Alembic migrations."""
+    if TEST_DB_URL.startswith("sqlite"):
+        sqlite_file = TEST_DB_URL.split("///", 1)[-1]
+        if sqlite_file and sqlite_file != ":memory:":
+            Path(sqlite_file).unlink(missing_ok=True)
+        _run_migrations()
+        return
+
+    _provision_postgres(TEST_DB_URL)
 
     from sqlalchemy import text
 
@@ -80,8 +116,6 @@ def migrated_database() -> None:
         async with engine.begin() as connection:
             await connection.execute(text("DROP SCHEMA public CASCADE"))
             await connection.execute(text("CREATE SCHEMA public"))
-        # The engine's pooled connections belong to this short-lived loop:
-        # dispose them so the session loop gets fresh ones.
         await dispose_engine()
 
     asyncio.run(drop_schema())
@@ -134,7 +168,7 @@ async def approver_headers(client: AsyncClient, demo_data: dict) -> dict[str, st
 
 
 @pytest.fixture
-async def other_org_headers(client: AsyncClient) -> dict[str, str]:
+async def other_org_headers(client: AsyncClient) -> AsyncIterator[dict[str, str]]:
     """A second, completely separate tenant used for isolation tests."""
     suffix = uuid.uuid4().hex[:8]
     payload = {

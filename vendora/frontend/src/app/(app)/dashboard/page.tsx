@@ -16,7 +16,6 @@ import {
 import { KpiCard } from '@/components/dashboard/KpiCard';
 import { SavingsChart } from '@/components/dashboard/SavingsChart';
 import {
-  Button,
   CardSkeleton,
   EmptyState,
   ErrorBanner,

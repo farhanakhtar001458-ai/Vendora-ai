@@ -7,6 +7,7 @@ assets) so generated documents are reproducible and testable. Uses Vendora's
 
 from __future__ import annotations
 
+import html
 import io
 import logging
 import re
@@ -148,6 +149,11 @@ def _get(source: Any, name: str, default: Any = None) -> Any:
     return default if value is None else value
 
 
+def _esc(value: Any) -> str:
+    """Escape dynamic text for ReportLab's XML-based Paragraph parser."""
+    return html.escape(str(value if value is not None else ""), quote=True)
+
+
 def _money(value: Any) -> str:
     try:
         return f"Rs. {inr_grouped(value)}"
@@ -228,7 +234,8 @@ def _build_story(
     expected_delivery = date.today() + timedelta(days=max(delivery_days, 1))
 
     # ---- Header band -------------------------------------------------------
-    org_name = _get(organization, "name", "Buyer organisation")
+    org_name = _esc(_get(organization, "name", "Buyer organisation"))
+    vendor_company = _esc(_get(vendor, "company_name", "Vendor"))
     header = Table(
         [
             [
@@ -237,7 +244,7 @@ def _build_story(
                     styles["brand"],
                 ),
                 Paragraph(
-                    f"{po_number}<br/><font size=8 color='#CBD5E1'>{issued_date}</font>",
+                    f"{_esc(po_number)}<br/><font size=8 color='#CBD5E1'>{_esc(issued_date)}</font>",
                     ParagraphStyle(
                         "HeadPo",
                         parent=styles["title"],
@@ -268,19 +275,22 @@ def _build_story(
 
     # ---- Buyer / vendor blocks --------------------------------------------
     buyer_lines = [f"<b>{org_name}</b>"]
-    buyer_lines += _split_address(_get(organization, "address", ""))
-    buyer_lines.append(f"GSTIN: {_get(organization, 'gstin', 'Not provided')}")
+    buyer_lines += [_esc(line) for line in _split_address(_get(organization, "address", ""))]
+    buyer_lines.append(f"GSTIN: {_esc(_get(organization, 'gstin', 'Not provided'))}")
 
-    vendor_lines = [f"<b>{_get(vendor, 'company_name', 'Vendor')}</b>"]
+    vendor_lines = [f"<b>{vendor_company}</b>"]
     if _get(vendor, "contact_name"):
-        vendor_lines.append(f"Attn: {_get(vendor, 'contact_name')}")
-    vendor_lines += _split_address(_get(vendor, "city", "") or _get(vendor, "company_name", ""))
+        vendor_lines.append(f"Attn: {_esc(_get(vendor, 'contact_name'))}")
+    vendor_lines += [
+        _esc(line) for line in _split_address(_get(vendor, "city", "") or _get(vendor, "company_name", ""))
+    ]
     if _get(vendor, "email"):
-        vendor_lines.append(str(_get(vendor, "email")))
+        vendor_lines.append(_esc(_get(vendor, "email")))
     if _get(vendor, "whatsapp_number"):
-        vendor_lines.append(f"WA: {_get(vendor, 'whatsapp_number')}")
-    vendor_lines.append(f"GSTIN: {_get(vendor, 'gstin', 'Not provided')}")
+        vendor_lines.append(f"WA: {_esc(_get(vendor, 'whatsapp_number'))}")
+    vendor_lines.append(f"GSTIN: {_esc(_get(vendor, 'gstin', 'Not provided'))}")
 
+    specs_text = _esc(str(_get(rfq, "specs", "") or "As per quotation")[:180])
     meta_rows = [
         [Paragraph("BUYER", styles["section"]), Paragraph("SUPPLIER", styles["section"])],
         [
@@ -289,15 +299,15 @@ def _build_story(
         ],
         [
             Paragraph(
-                f"<b>RFQ reference</b> {rfq_code}<br/><b>Item</b> {item_name}<br/>"
-                f"<b>Specifications</b> {str(_get(rfq, 'specs', '') or 'As per quotation')[:180]}",
+                f"<b>RFQ reference</b> {_esc(rfq_code)}<br/><b>Item</b> {_esc(item_name)}<br/>"
+                f"<b>Specifications</b> {specs_text}",
                 styles["small"],
             ),
             Paragraph(
                 f"<b>Payment terms</b> {credit_days} days from invoice date<br/>"
                 f"<b>Delivery</b> {delivery_days} days · expected by "
                 f"{expected_delivery.strftime('%d %b %Y')}<br/>"
-                f"<b>Prepared by</b> {approver_name or 'Procurement team'}",
+                f"<b>Prepared by</b> {_esc(approver_name or 'Procurement team')}",
                 styles["small"],
             ),
         ],
@@ -334,10 +344,13 @@ def _build_story(
     rows.append(
         [
             Paragraph("1", styles["cell"]),
-            Paragraph(f"{item_name}<br/><font size=7 color='#475569'>{rfq_title}</font>", styles["cell"]),
+            Paragraph(
+                f"{_esc(item_name)}<br/><font size=7 color='#475569'>{_esc(rfq_title)}</font>",
+                styles["cell"],
+            ),
             Paragraph("—", styles["cell"]),
             Paragraph(_qty(quantity), styles["cell_right"]),
-            Paragraph(unit, styles["cell"]),
+            Paragraph(_esc(unit), styles["cell"]),
             Paragraph(_money(unit_price), styles["cell_right"]),
             Paragraph(_money(goods_value), styles["cell_right"]),
         ]
@@ -415,7 +428,7 @@ def _build_story(
     # ---- Terms & signatures ------------------------------------------------
     terms = Paragraph(
         "<b>Terms &amp; conditions</b><br/>"
-        f"1. This purchase order is issued against RFQ {rfq_code} and supersedes prior verbal commitments.<br/>"
+        f"1. This purchase order is issued against RFQ {_esc(rfq_code)} and supersedes prior verbal commitments.<br/>"
         f"2. Payment: {credit_days} days from the date of a valid GST invoice with e-way bill, where applicable.<br/>"
         f"3. Delivery within {delivery_days} days, on or before {expected_delivery.strftime('%d %b %Y')}; "
         "delays must be communicated in writing.<br/>"
@@ -428,16 +441,16 @@ def _build_story(
         [
             [
                 Paragraph(f"For <b>{org_name}</b>", styles["small"]),
-                Paragraph(f"For <b>{_get(vendor, 'company_name', 'Vendor')}</b>", styles["small"]),
+                Paragraph(f"For <b>{vendor_company}</b>", styles["small"]),
             ],
             [
                 Paragraph(
                     f"<br/><br/>__________________________<br/>"
-                    f"{approver_name or 'Authorised signatory'}<br/>Authorised signatory",
+                    f"{_esc(approver_name or 'Authorised signatory')}<br/>Authorised signatory",
                     styles["small"],
                 ),
                 Paragraph(
-                    "<br/><br/>__________________________<br/>Supplier acknowledgement<br/>Date & stamp",
+                    "<br/><br/>__________________________<br/>Supplier acknowledgement<br/>Date &amp; stamp",
                     styles["small"],
                 ),
             ],

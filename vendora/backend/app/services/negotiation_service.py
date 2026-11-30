@@ -96,22 +96,24 @@ async def generate_drafts_directly(
     comparison = scoring_service.build_comparison_payload(rfq, quotes, currency=organization.currency)
     ranked = scoring_service.winning_candidates(comparison, top_n=top_n)
 
-    # Benchmark is the best *per-unit* price seen, so it is comparable to the
-    # vendor's quoted unit price when we compute the counter-offer target.
+    # Benchmark is the best *per-unit* pre-tax price seen, so it is directly
+    # comparable to the vendor's quoted unit price when computing the ask.
     benchmark: Decimal | None = None
-    if comparison.lowest_landed_cost is not None:
-        reference_quantity = next(
-            (
-                Decimal(str(getattr(q, "quantity", None) or rfq.quantity))
-                for q in quotes
-                if float(q.total_landed_cost) == comparison.lowest_landed_cost
-            ),
-            Decimal(str(rfq.quantity)),
-        )
-        if reference_quantity > 0:
-            benchmark = (Decimal(str(comparison.lowest_landed_cost)) / reference_quantity).quantize(
-                Decimal("0.01")
+    valid_unit_prices = [Decimal(str(q.unit_price)) for q in quotes if Decimal(str(q.unit_price)) > 0]
+    if valid_unit_prices:
+        benchmark = min(valid_unit_prices).quantize(Decimal("0.01"))
+
+    all_vendor_ids = {q.vendor_id for q in quotes}
+    vendors_by_id = {
+        v.id: v
+        for v in (
+            await db.execute(
+                select(Vendor).where(Vendor.org_id == rfq.org_id, Vendor.id.in_(all_vendor_ids))
             )
+        )
+        .scalars()
+        .all()
+    }
 
     agent = _load_agent()
     drafts: list[NegotiationDraft] = []
@@ -119,12 +121,13 @@ async def generate_drafts_directly(
         quote = next((q for q in quotes if q.id == row.quote_id), None)
         if quote is None:  # pragma: no cover - defensive
             continue
-        vendor = (
-            await db.execute(select(Vendor).where(Vendor.id == quote.vendor_id, Vendor.org_id == rfq.org_id))
-        ).scalar_one_or_none()
+        vendor = vendors_by_id.get(quote.vendor_id)
         if vendor is None:  # pragma: no cover - FK guarantees existence
             continue
 
+        other_vendor_names = [
+            v.company_name for vid, v in vendors_by_id.items() if vid != vendor.id and v.company_name
+        ]
         channel = DispatchChannel.EMAIL if vendor.email else DispatchChannel.WHATSAPP
         message = None
         if agent is not None and hasattr(agent, "draft_counter_offer"):
@@ -137,6 +140,7 @@ async def generate_drafts_directly(
                     tone=tone,
                     benchmark_landed_cost=benchmark,
                     rank=row.rank,
+                    other_vendor_names=other_vendor_names,
                 )
             except Exception:  # pragma: no cover - LLM provider dependent
                 logger.exception("counter_offer_generation_failed quote=%s", quote.id)
@@ -157,12 +161,16 @@ async def generate_drafts_directly(
             target_price=message.target_price,
             status=NegotiationStatus.DRAFTED,
         )
+        draft.vendor = vendor
         db.add(draft)
         drafts.append(draft)
 
     await db.flush()
     for draft in drafts:
+        vendor_ref = getattr(draft, "vendor", None)
         await db.refresh(draft)
+        if vendor_ref is not None:
+            draft.vendor = vendor_ref
     return drafts
 
 
@@ -250,6 +258,11 @@ async def update_draft(
     )
     await db.commit()
     await db.refresh(draft)
+    vendor = (
+        await db.execute(select(Vendor).where(Vendor.id == draft.vendor_id, Vendor.org_id == draft.org_id))
+    ).scalar_one_or_none()
+    if vendor is not None:
+        draft.vendor = vendor
     return draft
 
 
@@ -334,6 +347,7 @@ async def send_draft(
     )
     await db.commit()
     await db.refresh(draft)
+    draft.vendor = vendor
     return draft
 
 

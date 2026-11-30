@@ -29,6 +29,7 @@ import time
 import urllib.error
 import urllib.request
 import uuid
+from datetime import date, timedelta
 
 DEMO_PASSWORD = "Vendora@2026"
 PASS = "\033[32m✓\033[0m"
@@ -134,7 +135,7 @@ def flow(client: Client) -> None:
             "unit": "KG",
             "specs": "IS 2062 E250A, mill test certificate required, delivery to Bhopal plant.",
             "target_budget": 95000,
-            "deadline": "2026-12-31",
+            "deadline": (date.today() + timedelta(days=30)).isoformat(),
             "vendor_ids": vendor_ids,
             "channels": "BOTH",
             "dispatch_now": True,

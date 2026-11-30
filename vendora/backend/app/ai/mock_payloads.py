@@ -236,10 +236,13 @@ def customise_reply(sample: SampleReply, *, vendor_name: str, signature: str = "
     text = text.replace(f"{sample.unit_price:,.2f}", _money(unit_price))
     if sample.freight_cost:
         text = text.replace(f"{sample.freight_cost:,.0f}", f"{freight:,.0f}")
+        text = text.replace(f"{int(sample.freight_cost)}", f"{int(freight)}")
     text = text.replace(f"{sample.delivery_days} working days", f"{delivery} working days")
     text = text.replace(f"{sample.delivery_days} days", f"{delivery} days")
+    text = text.replace(f"{sample.delivery_days} din", f"{delivery} din")
     text = text.replace(f"{sample.credit_days} days credit", f"{credit} days credit")
     text = text.replace(f"{sample.credit_days}-day credit", f"{credit}-day credit")
+    text = text.replace(f"{sample.credit_days} din", f"{credit} din")
 
     return replace(
         sample,
@@ -305,9 +308,12 @@ def mock_parsed_json(item_name: str, vendor_name: str, index: int = 0) -> dict[s
 __all__ = [
     "SAMPLES",
     "SampleReply",
+    "customise_reply",
     "mock_parsed_json",
     "public_catalogue",
+    "reply_for_vendor",
     "rotation_for_item",
     "sample_by_key",
     "samples_for_item",
+    "vendor_variation",
 ]

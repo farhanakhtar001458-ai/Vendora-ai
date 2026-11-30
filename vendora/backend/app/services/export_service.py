@@ -156,12 +156,12 @@ def _xlsx_bytes(
         for column_index, value in enumerate(row, start=1):
             cell = sheet.cell(row=header_row + row_offset, column=column_index, value=value)
             cell.border = border
-            if column_index - 1 in money_columns and isinstance(value, (int, float)):
+            if column_index - 1 in money_columns and isinstance(value, int | float):
                 cell.number_format = "#,##0.00"
                 cell.alignment = Alignment(horizontal="right")
-            elif isinstance(value, (int, float)):
+            elif isinstance(value, int | float):
                 cell.alignment = Alignment(horizontal="right")
-            if isinstance(value, (date, datetime)):  # pragma: no cover - defensively formatted
+            if isinstance(value, date | datetime):  # pragma: no cover - defensively formatted
                 cell.number_format = "yyyy-mm-dd"
 
     for column_index, label in enumerate(header, start=1):

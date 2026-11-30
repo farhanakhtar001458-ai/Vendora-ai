@@ -304,21 +304,28 @@ async def cancel_purchase_order(
 ) -> PurchaseOrder:
     if po.status == PoStatus.CANCELLED:
         raise conflict("This purchase order is already cancelled", code="PO_ALREADY_CANCELLED")
+    if po.status == PoStatus.ISSUED:
+        raise conflict("An issued purchase order cannot be cancelled directly", code="PO_ALREADY_ISSUED")
     if actor.role.value not in APPROVER_ROLES:
         raise forbidden("Only ADMIN or APPROVER can cancel a purchase order", code="ROLE_FORBIDDEN")
 
     po.status = PoStatus.CANCELLED
+    quote = (
+        await db.execute(select(Quote).where(Quote.id == po.winning_quote_id, Quote.org_id == po.org_id))
+    ).scalar_one_or_none()
+    if quote is not None and quote.status == QuoteStatus.SELECTED:
+        quote.status = QuoteStatus.PARSED
     rfq = (
         await db.execute(select(Rfq).where(Rfq.id == po.rfq_id, Rfq.org_id == po.org_id))
     ).scalar_one_or_none()
-    if rfq is not None and rfq.status == RfqStatus.PO_ISSUED:
+    if rfq is not None and rfq.status in {RfqStatus.PO_ISSUED, RfqStatus.APPROVED}:
         rfq.status = RfqStatus.UNDER_REVIEW
 
     await audit_quietly(
         db,
         org_id=po.org_id,
         user_id=actor.id,
-        action=AuditAction.PO_CREATED,
+        action=AuditAction.PO_CANCELLED,
         entity_type="purchase_order",
         entity_id=po.id,
         metadata={"po_number": po.po_number, "cancelled": True, "reason": reason},
@@ -331,7 +338,10 @@ async def po_pdf_bytes(po: PurchaseOrder) -> tuple[bytes, str]:
     """Fetch the archived PDF (or re-render it) for download."""
     storage_reader = _load("app.storage.storage_service", "read_file")
     if po.pdf_storage_key and storage_reader is not None:
-        return await storage_reader(po.pdf_storage_key), f"{po.po_number}.pdf"
+        try:
+            return await storage_reader(po.pdf_storage_key), f"{po.po_number}.pdf"
+        except Exception:
+            logger.warning("po_pdf_storage_read_failed po=%s; falling back to re-render", po.po_number)
 
     generator = _load("app.pdf.po_generator", "generate_po_pdf")
     if generator is None:

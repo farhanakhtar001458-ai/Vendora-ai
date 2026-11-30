@@ -131,7 +131,7 @@ def _to_decimal(value: Any) -> Decimal | None:
         return None
     if isinstance(value, Decimal):
         return value
-    if isinstance(value, (int, float)):
+    if isinstance(value, int | float):
         return Decimal(str(value))
     cleaned = re.sub(r"[^0-9.\-]", "", str(value))
     if not cleaned or cleaned in {"-", "."}:

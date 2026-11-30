@@ -19,6 +19,7 @@ import hmac
 import json
 import logging
 import re
+import uuid
 from typing import Any
 
 from fastapi import APIRouter, BackgroundTasks, Header, Query, Request
@@ -27,7 +28,7 @@ from sqlalchemy import func, select
 
 from app.config import settings
 from app.db import SessionLocal
-from app.enums import DispatchChannel, DispatchStatus
+from app.enums import DispatchChannel, DispatchStatus, RfqStatus
 from app.integrations.whatsapp_client import normalise_phone, verify_challenge, verify_webhook_signature
 from app.models import Organization, Quote, Rfq, RfqVendor, Vendor
 
@@ -198,34 +199,62 @@ async def _match_and_ingest(
 ) -> dict[str, Any]:
     """Match an inbound message to an RFQ + vendor and ingest it as a quote."""
     combined = f"{payload.get('subject') or ''}\n{payload.get('text') or ''}"
-    rfq_code = payload.get("rfq_code") or (
-        _RFQ_CODE_RE.search(combined).group(1).upper() if _RFQ_CODE_RE.search(combined) else None
-    )
-    sender_email = (payload.get("from") or "").lower()
+    match = _RFQ_CODE_RE.search(combined)
+    rfq_code = payload.get("rfq_code") or (match.group(1).upper() if match else None)
+    sender_email = (payload.get("from") or "").lower().strip()
     sender_phone = normalise_phone(payload.get("from") or "")
+    org_uuid: uuid.UUID | None = None
+    if org_hint:
+        try:
+            org_uuid = uuid.UUID(str(org_hint))
+        except ValueError:
+            return {"matched": False, "reason": "Invalid org_id hint"}
+
+    closed_statuses = {RfqStatus.CANCELLED, RfqStatus.CLOSED, RfqStatus.PO_ISSUED}
 
     async with SessionLocal() as db:
         rfq: Rfq | None = None
         if rfq_code:
             stmt = select(Rfq).where(func.upper(Rfq.rfq_code) == rfq_code.upper())
-            if org_hint:
-                stmt = stmt.where(Rfq.org_id == org_hint)
+            if org_uuid is not None:
+                stmt = stmt.where(Rfq.org_id == org_uuid)
             rfq = (await db.execute(stmt)).scalars().first()
-        if rfq is None and sender_email:
-            rows = (
-                (
-                    await db.execute(
-                        select(Rfq)
-                        .join(RfqVendor, RfqVendor.rfq_id == Rfq.id)
-                        .join(Vendor, Vendor.id == RfqVendor.vendor_id)
-                        .where(func.lower(Vendor.email) == sender_email)
-                        .order_by(Rfq.created_at.desc())
-                    )
+        if rfq is None and sender_email and "@" in sender_email:
+            stmt = (
+                select(Rfq)
+                .join(RfqVendor, RfqVendor.rfq_id == Rfq.id)
+                .join(Vendor, Vendor.id == RfqVendor.vendor_id)
+                .where(
+                    func.lower(Vendor.email) == sender_email,
+                    Rfq.status.not_in(closed_statuses),
                 )
-                .scalars()
-                .first()
+                .order_by(Rfq.created_at.desc(), Rfq.rfq_code.desc())
             )
-            rfq = rows
+            if org_uuid is not None:
+                stmt = stmt.where(Rfq.org_id == org_uuid)
+            rfq = (await db.execute(stmt)).scalars().first()
+        if rfq is None and sender_phone:
+            vendor_stmt = select(Vendor).where(Vendor.whatsapp_number.is_not(None))
+            if org_uuid is not None:
+                vendor_stmt = vendor_stmt.where(Vendor.org_id == org_uuid)
+            matching_vendor_ids = [
+                candidate.id
+                for candidate in (await db.execute(vendor_stmt)).scalars().all()
+                if normalise_phone(candidate.whatsapp_number or "") == sender_phone
+            ]
+            if matching_vendor_ids:
+                stmt = (
+                    select(Rfq)
+                    .join(RfqVendor, RfqVendor.rfq_id == Rfq.id)
+                    .where(
+                        RfqVendor.vendor_id.in_(matching_vendor_ids),
+                        Rfq.status.not_in(closed_statuses),
+                    )
+                    .order_by(Rfq.created_at.desc(), Rfq.rfq_code.desc())
+                )
+                if org_uuid is not None:
+                    stmt = stmt.where(Rfq.org_id == org_uuid)
+                rfq = (await db.execute(stmt)).scalars().first()
         if rfq is None:
             return {"matched": False, "reason": "No RFQ matched this message"}
 
@@ -263,7 +292,7 @@ async def _match_and_ingest(
             await db.execute(select(Organization).where(Organization.id == rfq.org_id))
         ).scalar_one()
 
-        attachment_key: str | None = None
+        attachment_bytes: bytes | None = None
         attachment_name: str | None = None
         attachment_mime: str | None = None
         attachments = payload.get("attachments") or []
@@ -284,13 +313,7 @@ async def _match_and_ingest(
                             content,
                             first.get("mime_type"),
                         )
-                        attachment_key = await storage_service.upload_file(
-                            org_id=rfq.org_id,
-                            key_prefix="quotes",
-                            filename=attachment_name,
-                            content=content,
-                            content_type=mime,
-                        )
+                        attachment_bytes = content
                         attachment_mime = mime
                     except Exception as exc:  # pragma: no cover - storage dependent
                         logger.warning("webhook_attachment_rejected: %s", exc)
@@ -305,7 +328,7 @@ async def _match_and_ingest(
                 vendor=vendor,
                 organization=organization,
                 raw_text=payload.get("text") or None,
-                file_bytes=None,
+                file_bytes=attachment_bytes,
                 filename=attachment_name,
                 content_type=attachment_mime,
                 source_channel=channel,
@@ -321,12 +344,11 @@ async def _match_and_ingest(
                 organization=organization,
                 actor=None,
                 raw_text=payload.get("text") or None,
+                file_bytes=attachment_bytes,
+                file_name=attachment_name,
+                content_type=attachment_mime,
                 source_channel=channel,
             )
-
-        if attachment_key and quote is not None:
-            quote.raw_file_key = attachment_key
-            quote.raw_file_name = attachment_name
 
         for link in (
             (

@@ -35,7 +35,7 @@ from app.config import settings
 from app.enums import AuditAction, UserRole
 from app.models import Organization, User
 from app.schemas.auth import AuthSession, LoginRequest, MeResponse, RefreshRequest, RegisterRequest
-from app.schemas.common import OkResponse
+from app.schemas.common import ListEnvelope, OkResponse, page_bounds
 from app.schemas.org import (
     OrganizationOut,
     OrgUpdateRequest,
@@ -46,6 +46,7 @@ from app.schemas.org import (
 )
 from app.services.audit_service import log_audit
 from app.services.errors import VendoraHTTPError, conflict, not_found
+from app.utils import utcnow
 
 logger = logging.getLogger("vendora.auth")
 
@@ -181,7 +182,7 @@ async def login(
     if organization is None or not organization.is_active:
         raise VendoraHTTPError(403, "Organization is not active", code="ORG_INACTIVE")
 
-    user.last_login_at = func.now()
+    user.last_login_at = utcnow()
     await log_audit(
         db,
         org_id=user.org_id,
@@ -265,8 +266,10 @@ async def update_organization(
     actor: AdminUser,
     db: DbSession,
 ) -> OrganizationOut:
-    changes = payload.model_dump(exclude_unset=True, exclude_none=True)
+    changes = payload.model_dump(exclude_unset=True)
     for field, value in changes.items():
+        if value is None and field in {"name", "approval_threshold_amount", "currency"}:
+            continue
         setattr(organization, field, value)
 
     await log_audit(
@@ -283,14 +286,37 @@ async def update_organization(
     return OrganizationOut.model_validate(organization)
 
 
-@org_router.get("/users", response_model=list[UserOut])
-async def list_users(organization: CurrentOrg, db: DbSession) -> list[UserOut]:
+@org_router.get("/users", response_model=ListEnvelope[UserOut])
+async def list_users(
+    organization: CurrentOrg,
+    _user: CurrentUser,
+    db: DbSession,
+    limit: int = 50,
+    offset: int = 0,
+) -> ListEnvelope[UserOut]:
+    safe_limit, safe_offset = page_bounds(limit, offset)
+    total = (
+        await db.execute(select(func.count()).select_from(User).where(User.org_id == organization.id))
+    ).scalar_one()
     rows = (
-        (await db.execute(select(User).where(User.org_id == organization.id).order_by(User.created_at.asc())))
+        (
+            await db.execute(
+                select(User)
+                .where(User.org_id == organization.id)
+                .order_by(User.created_at.asc())
+                .limit(safe_limit)
+                .offset(safe_offset)
+            )
+        )
         .scalars()
         .all()
     )
-    return [UserOut.model_validate(row) for row in rows]
+    return ListEnvelope[UserOut](
+        items=[UserOut.model_validate(row) for row in rows],
+        total=int(total),
+        limit=safe_limit,
+        offset=safe_offset,
+    )
 
 
 @org_router.post("/users", response_model=UserInviteResponse, status_code=status.HTTP_201_CREATED)

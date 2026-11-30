@@ -57,6 +57,11 @@ export default function SettingsPage() {
   const [inviting, setInviting] = useState(false);
   const [invite, setInvite] = useState({ full_name: '', email: '', role: 'BUYER' as UserRole, password: '' });
   const [inviteError, setInviteError] = useState<string | null>(null);
+  const [createdCredentials, setCreatedCredentials] = useState<{
+    email: string;
+    full_name: string;
+    temporary_password: string;
+  } | null>(null);
   const isAdmin = user?.role === 'ADMIN';
 
   useEffect(() => {
@@ -110,15 +115,24 @@ export default function SettingsPage() {
     setInviteError(null);
     setInviting(true);
     try {
-      await api.inviteUser({
+      const created = await api.inviteUser({
         full_name: invite.full_name.trim(),
         email: invite.email.trim(),
         role: invite.role,
         password: invite.password || undefined,
       });
-      toast(`${invite.full_name} added as ${invite.role}`, {
+      if (created.temporary_password) {
+        setCreatedCredentials({
+          email: created.email,
+          full_name: created.full_name,
+          temporary_password: created.temporary_password,
+        });
+      }
+      toast(`${created.full_name} added as ${created.role}`, {
         variant: 'success',
-        description: invite.password ? 'They can sign in immediately.' : 'Share the temporary password once it is shown.',
+        description: created.temporary_password
+          ? `Temporary password: ${created.temporary_password}`
+          : 'They can sign in immediately with the password you set.',
       });
       setInviteOpen(false);
       setInvite({ full_name: '', email: '', role: 'BUYER', password: '' });
@@ -306,6 +320,24 @@ export default function SettingsPage() {
       {tab === 'team' ? (
         <>
           {usersError ? <ErrorBanner message={usersError} onRetry={() => void loadUsers()} /> : null}
+          {createdCredentials ? (
+            <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-card border border-accent/30 bg-accent-soft px-4 py-3">
+              <div>
+                <p className="text-[13px] font-medium text-ink">
+                  Share one-time sign-in credentials with {createdCredentials.full_name}
+                </p>
+                <p className="mt-0.5 text-[12px] text-ink-secondary">
+                  Email: <span className="vnd-num font-medium text-ink">{createdCredentials.email}</span> · Temporary password:{' '}
+                  <code className="rounded border border-border bg-surface px-1.5 py-0.5 font-mono text-[12px] font-semibold text-ink">
+                    {createdCredentials.temporary_password}
+                  </code>
+                </p>
+              </div>
+              <Button variant="secondary" onClick={() => setCreatedCredentials(null)}>
+                Dismiss
+              </Button>
+            </div>
+          ) : null}
           <SectionCard
             title="Team members"
             description="Roles are enforced server-side on every request."

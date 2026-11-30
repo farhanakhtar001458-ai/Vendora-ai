@@ -325,7 +325,7 @@ async def update_rfq(
         db,
         org_id=organization.id,
         user_id=actor.id,
-        action=AuditAction.RFQ_CREATED,
+        action=AuditAction.RFQ_UPDATED,
         entity_type="rfq",
         entity_id=rfq.id,
         metadata={"rfq_code": rfq.rfq_code, "updated_fields": sorted(changes)},
@@ -397,12 +397,12 @@ async def _dispatch(
             channels=channels,
             actor=actor,
         )
-        any_sent = any(item["status"] == DispatchStatus.SENT.value for item in results)
-    else:
-        results = await _dispatch_directly(
-            db, organization=organization, rfq=rfq, links=links, channels=channels
-        )
-        any_sent = any(item["status"] == DispatchStatus.SENT.value for item in results)
+        return results
+
+    results = await _dispatch_directly(
+        db, organization=organization, rfq=rfq, links=links, channels=channels
+    )
+    any_sent = any(item["status"] == DispatchStatus.SENT.value for item in results)
 
     if any_sent:
         rfq.dispatched_at = rfq_service.utc_now()
@@ -636,11 +636,23 @@ async def export_rfq(
         .scalars()
         .all()
     )
+    await scoring_service.recalculate_rfq_scores(db, rfq, quotes)
     creator = (await db.execute(select(User.full_name).where(User.id == rfq.created_by))).scalar_one_or_none()
     comparison = scoring_service.build_comparison_payload(
         rfq, quotes, currency=organization.currency, created_by_name=creator
     )
     payload, filename, media_type = export_rfq_comparison(comparison, fmt=format)  # type: ignore[arg-type]
+    await rfq_service.audit_quietly(
+        db,
+        org_id=organization.id,
+        user_id=_user.id,
+        action=AuditAction.EXPORT_REQUESTED,
+        entity_type="rfq",
+        entity_id=rfq.id,
+        metadata={"rfq_code": rfq.rfq_code, "format": format},
+        ip_address=_client_ip(request),
+    )
+    await db.commit()
     return Response(
         content=payload,
         media_type=media_type,
