@@ -30,3 +30,7 @@ var/storage/
 *.sqlite3
 *.db
 .DS_Store
+
+# Load test reports (regenerate with loadtest/run.sh)
+loadtest/results/*
+!loadtest/results/.gitkeep
