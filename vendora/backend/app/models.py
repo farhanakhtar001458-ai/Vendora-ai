@@ -592,8 +592,9 @@ class VoiceConference(Base, TimestampMixin):
     failure_reason: Mapped[str | None] = mapped_column(Text)
 
     call: Mapped[VoiceCall] = relationship(back_populates="conference")
+    #: Read-only view of the legs on this bridge; `VoiceCall.participants` owns the rows.
     participants: Mapped[list[VoiceParticipant]] = relationship(
-        back_populates="conference", lazy="selectin"
+        back_populates="conference", lazy="selectin", overlaps="participants"
     )
 
     __table_args__ = (

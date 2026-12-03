@@ -63,6 +63,9 @@ class UserOut(BaseModel):
     is_active: bool
     last_login_at: datetime | None = None
     created_at: datetime
+    #: Voice procurement: the buyer's number, only ever masked (never the clear-text phone).
+    phone_masked: str | None = None
+    phone_verified_at: datetime | None = None
 
 
 class UserInviteRequest(BaseModel):

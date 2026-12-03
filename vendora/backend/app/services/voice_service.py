@@ -20,6 +20,7 @@ import logging
 import uuid
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
+from enum import Enum
 from typing import Any
 from zoneinfo import ZoneInfo
 
@@ -204,6 +205,15 @@ def _aware(value: datetime | None) -> datetime | None:
 
 def _iso(value: datetime | None) -> str | None:
     return value.isoformat() if value else None
+
+
+def _ev(value: Any) -> str:
+    """Enum member or plain string → its string value.
+
+    Rows constructed in Python (before a refresh) can hold the raw string, so every
+    serialiser goes through this instead of assuming `.value`.
+    """
+    return value.value if isinstance(value, Enum) else str(value)
 
 
 def _dec(value: Any) -> str | None:
@@ -651,7 +661,7 @@ def quotation_out(quotation: VendorQuotation) -> dict[str, Any]:
         "call_id": str(quotation.call_id) if quotation.call_id else None,
         "version": quotation.version,
         "is_latest": quotation.is_latest,
-        "status": quotation.status.value,
+        "status": _ev(quotation.status),
         "source": quotation.source,
         "currency": quotation.currency,
         "unit": quotation.unit,
@@ -1194,7 +1204,7 @@ def campaign_out(campaign: VoiceCampaign) -> dict[str, Any]:
     return {
         "id": str(campaign.id),
         "rfq_id": str(campaign.rfq_id),
-        "status": campaign.status.value,
+        "status": _ev(campaign.status),
         "language": campaign.language,
         "agent_name": campaign.agent_name,
         "buyer_phone_masked": campaign.buyer_phone_masked,
@@ -1233,7 +1243,7 @@ async def campaign_detail(db: AsyncSession, *, org_id: uuid.UUID, campaign_id: u
             "quantity": _dec(rfq.quantity),
             "unit": rfq.unit,
             "deadline": rfq.deadline.isoformat() if rfq.deadline else None,
-            "status": rfq.status.value,
+            "status": _ev(rfq.status),
         },
         "calls": [await call_out(db, call, vendor_name=vendor_names.get(call.vendor_id)) for call in calls],
     }
@@ -1258,7 +1268,7 @@ async def call_out(db: AsyncSession, call: VoiceCall, *, vendor_name: str | None
         "rfq_id": str(call.rfq_id),
         "vendor_id": str(call.vendor_id),
         "vendor_name": vendor_name,
-        "status": call.status.value,
+        "status": _ev(call.status),
         "provider": call.provider,
         "is_simulated": call.is_simulated,
         "attempt_number": call.attempt_number,
@@ -1287,7 +1297,7 @@ async def call_out(db: AsyncSession, call: VoiceCall, *, vendor_name: str | None
         "conference": (
             {
                 "id": str(conference.id),
-                "status": conference.status.value,
+                "status": _ev(conference.status),
                 "provider_conference_id": conference.provider_conference_id,
                 "ai_enabled": conference.ai_enabled,
                 "ai_muted": conference.ai_muted,
@@ -1305,7 +1315,7 @@ async def call_out(db: AsyncSession, call: VoiceCall, *, vendor_name: str | None
             {
                 "id": str(participant.id),
                 "type": participant.participant_type.value,
-                "status": participant.status.value,
+                "status": _ev(participant.status),
                 "phone_masked": participant.phone_masked,
                 "is_muted": participant.is_muted,
                 "is_on_hold": participant.is_on_hold,
@@ -2154,7 +2164,7 @@ async def build_procurement_summary(db: AsyncSession, call: VoiceCall) -> dict[s
                 "known_total": _money_str(fields.get("known_total")),
                 "not_provided": list(quotation.not_provided_json or []),
                 "verified": dict(quotation.verified_json or {}),
-                "status": quotation.status.value,
+                "status": _ev(quotation.status),
                 "source": quotation.source,
             }
             if quotation
@@ -2182,7 +2192,7 @@ async def build_procurement_summary(db: AsyncSession, call: VoiceCall) -> dict[s
         },
         "conference": (
             {
-                "status": conference.status.value,
+                "status": _ev(conference.status),
                 "started_at": _iso(conference.buyer_joined_at),
                 "ended_at": _iso(conference.ended_at),
                 "ai_enabled": conference.ai_enabled,
@@ -2192,7 +2202,7 @@ async def build_procurement_summary(db: AsyncSession, call: VoiceCall) -> dict[s
         ),
         "transcript": {"utterances": utterances},
         "call": {
-            "status": call.status.value,
+            "status": _ev(call.status),
             "outcome": call.outcome,
             "duration_seconds": call.duration_seconds,
             "is_simulated": call.is_simulated,
@@ -2699,7 +2709,7 @@ async def rfq_summary(db: AsyncSession, *, org_id: uuid.UUID, rfq_id: uuid.UUID)
             "item_name": rfq.item_name,
             "quantity": _dec(rfq.quantity),
             "unit": rfq.unit,
-            "status": rfq.status.value,
+            "status": _ev(rfq.status),
         },
         "requirements": dict(rfq.requirements_json or {}),
         "target_unit_price": _money_str(rfq.target_unit_price),
@@ -3037,14 +3047,18 @@ async def simulate_call(
     telephony = provider()
     if telephony.name != "mock":
         raise service_unavailable("Simulation is only available with the mock provider", code="SIMULATION_UNAVAILABLE")
-    if call.status != VoiceCallStatus.PENDING:
-        raise conflict("Only a pending call can be simulated", code="CALL_NOT_PENDING")
+    if call.status not in {VoiceCallStatus.PENDING, VoiceCallStatus.INITIATING, VoiceCallStatus.RINGING_VENDOR}:
+        raise conflict(
+            "Only a call that has not been answered yet can be simulated", code="CALL_NOT_SIMULATABLE"
+        )
     call.is_simulated = True
-    await start_vendor_call(db, call)
+    if call.status in {VoiceCallStatus.PENDING, VoiceCallStatus.INITIATING}:
+        await start_vendor_call(db, call)
     if call.status == VoiceCallStatus.RINGING_VENDOR and call.vendor_leg_id:
         await handle_provider_event(
             db, ProviderEvent(type="call.answered", call_id=call.id, role="VENDOR", leg_id=call.vendor_leg_id)
         )
+    await opening_turn(db, call, "VENDOR")  # AI disclosure + recording-consent question
     for utterance in vendor_script or list(DEFAULT_VENDOR_SCRIPT):
         if call.status in TERMINAL_STATUSES or call.status == VoiceCallStatus.WAITING_FOR_BUYER:
             break

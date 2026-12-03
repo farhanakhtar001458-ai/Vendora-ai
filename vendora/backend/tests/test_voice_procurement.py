@@ -12,7 +12,7 @@ from datetime import date
 from decimal import Decimal
 
 import pytest
-from sqlalchemy import delete, func, select
+from sqlalchemy import delete, func, select, text
 
 from app.enums import (
     VoiceBuyerDecision,
@@ -506,6 +506,27 @@ async def test_api_simulate_runs_the_mock_call_and_reports_real_statuses(client,
     assert summary["calls"][0]["purchase_order"]["created"] is False
 
 
+async def test_simulation_can_take_over_a_call_that_is_already_ringing(db_session, mock_telephony):
+    """With the worker running, the mock leg is already ringing when the user clicks Simulate."""
+    org, admin = await _org_and_admin(db_session)
+    rfq = await _make_rfq(db_session, org.id, admin.id)
+    vendor = await _make_vendor(db_session, org.id, name="Ringing Steel")
+    campaign = await _verified_campaign(db_session, org, admin, rfq, [vendor.id])
+    await voice.start_campaign(db_session, org=org, user=admin, campaign=campaign, confirm=True)
+    call = (await db_session.execute(select(VoiceCall).where(VoiceCall.campaign_id == campaign.id))).scalar_one()
+    await voice_jobs.run_due_jobs(db_session)
+    assert call.status == VoiceCallStatus.RINGING_VENDOR
+    first_leg = call.vendor_leg_id
+    await voice.simulate_call(db_session, call, vendor_script=VENDOR_SCRIPT, buyer_reply="Yes, I approve.")
+    assert call.status == VoiceCallStatus.COMPLETED
+    assert call.vendor_leg_id == first_leg  # the ringing leg was reused, not redialled
+    assert call.buyer_decision == VoiceBuyerDecision.APPROVED
+    with pytest.raises(voice.VendoraHTTPError) as excinfo:
+        await voice.simulate_call(db_session, call)
+    assert excinfo.value.code == "CALL_NOT_SIMULATABLE"
+    await db_session.rollback()
+
+
 async def test_api_records_manual_negotiation_and_verified_fields(client, buyer_headers, db_session, mock_telephony):
     org, admin = await _org_and_admin(db_session)
     rfq = await _make_rfq(db_session, org.id, admin.id)
@@ -550,6 +571,55 @@ async def test_api_records_manual_negotiation_and_verified_fields(client, buyer_
     assert missing.status_code == 422 and missing.json()["code"] == "FIELD_NOT_PROVIDED"
 
     await client.post(f"/api/v1/voice-procurement/campaigns/{campaign.id}/cancel", json={}, headers=buyer_headers)
+
+
+async def test_vendor_voice_fields_are_editable_and_masked(client, buyer_headers, db_session):
+    created = await client.post(
+        "/api/v1/vendors",
+        json={
+            "company_name": "Voice Ready Steel",
+            "contact_name": "Rakesh Shah",
+            "city": "Indore",
+            "phone": "98200 11001",
+            "voice_consent": True,
+            "min_order_quantity": 50,
+            "availability_status": "available",
+        },
+        headers=buyer_headers,
+    )
+    assert created.status_code == 201, created.text
+    vendor = created.json()
+    assert vendor["phone_masked"] == "+91••••••1001"
+    assert "9820011001" not in created.text
+    assert vendor["voice_consent"] is True and vendor["voice_consent_at"]
+    assert vendor["min_order_quantity"] == 50
+    assert vendor["availability_status"] == "AVAILABLE"
+    # Encrypted at rest: the stored value is ciphertext, never the digits.
+    stored = (
+        await db_session.execute(text("SELECT phone FROM vendors WHERE id = :id"), {"id": uuid.UUID(vendor["id"]).hex})
+    ).scalar_one()
+    assert stored and "9820011001" not in stored and stored != "+919820011001"
+
+    # Editing without a phone keeps the number; consent can be withdrawn.
+    updated = await client.patch(
+        f"/api/v1/vendors/{vendor['id']}", json={"voice_consent": False, "city": "Pune"}, headers=buyer_headers
+    )
+    assert updated.status_code == 200, updated.text
+    assert updated.json()["phone_masked"] == "+91••••••1001"
+    assert updated.json()["voice_consent"] is False and updated.json()["voice_consent_at"] is None
+
+    # An invalid number is rejected; an explicit null clears the number.
+    bad = await client.patch(f"/api/v1/vendors/{vendor['id']}", json={"phone": "12345"}, headers=buyer_headers)
+    assert bad.status_code == 422 and bad.json()["code"] == "INVALID_PHONE"
+    cleared = await client.patch(f"/api/v1/vendors/{vendor['id']}", json={"phone": None}, headers=buyer_headers)
+    assert cleared.status_code == 200 and cleared.json()["phone_masked"] is None
+
+    # The number is gone, so the vendor can no longer be discovered for a voice call.
+    raw = (
+        await db_session.execute(text("SELECT phone FROM vendors WHERE id = :id"), {"id": uuid.UUID(vendor["id"]).hex})
+    ).scalar_one()
+    assert raw is None
+    await client.delete(f"/api/v1/vendors/{vendor['id']}", headers=buyer_headers)
 
 
 async def test_phone_numbers_are_encrypted_at_rest(db_session, mock_telephony):

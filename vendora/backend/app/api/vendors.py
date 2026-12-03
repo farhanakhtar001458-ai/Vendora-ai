@@ -8,12 +8,14 @@ from fastapi import APIRouter, Query, status
 from sqlalchemy import func, or_, select
 
 from app.auth.dependencies import CurrentOrg, CurrentUser, DbSession
+from app.crypto import mask_phone, normalise_e164
 from app.enums import AuditAction
 from app.models import Vendor
 from app.schemas.common import ListEnvelope, OkResponse, page_bounds
 from app.schemas.vendor import VendorCategories, VendorCreate, VendorOut, VendorUpdate
-from app.services.errors import bad_request, conflict, forbidden, not_found
+from app.services.errors import bad_request, conflict, forbidden, not_found, unprocessable
 from app.services.rfq_service import audit_quietly
+from app.utils import utcnow
 
 router = APIRouter(prefix="/vendors", tags=["vendors"])
 
@@ -92,6 +94,37 @@ async def list_categories(organization: CurrentOrg, _user: CurrentUser, db: DbSe
     return VendorCategories(items=[r for r in rows if r])
 
 
+def _apply_consent(vendor: Vendor, consent: bool) -> None:
+    """Record when and how the vendor's permission to be called was obtained."""
+    vendor.voice_consent = consent
+    vendor.voice_consent_at = utcnow() if consent else None
+    vendor.voice_consent_source = "buyer_record" if consent else None
+
+
+def _voice_fields(phone: str | None, consent: bool | None) -> dict[str, object]:
+    """Validate the voice number and build the encrypted + masked pair."""
+    fields: dict[str, object] = {"phone": None, "phone_masked": None}
+    if phone:
+        normalised = normalise_e164(phone)
+        if normalised is None:
+            raise unprocessable(
+                "Phone number must be a 10-digit Indian mobile or an international number with country code",
+                code="INVALID_PHONE",
+            )
+        fields = {"phone": normalised, "phone_masked": mask_phone(normalised)}
+    if consent is not None:
+        fields.update(_consent_fields(consent))
+    return fields
+
+
+def _consent_fields(consent: bool) -> dict[str, object]:
+    return {
+        "voice_consent": consent,
+        "voice_consent_at": utcnow() if consent else None,
+        "voice_consent_source": "buyer_record" if consent else None,
+    }
+
+
 @router.post("", response_model=VendorOut, status_code=status.HTTP_201_CREATED)
 async def create_vendor(
     payload: VendorCreate,
@@ -126,6 +159,9 @@ async def create_vendor(
         city=payload.city,
         rating=payload.rating,
         avg_delivery_days=payload.avg_delivery_days,
+        **_voice_fields(payload.phone, payload.voice_consent),
+        min_order_quantity=payload.min_order_quantity,
+        availability_status=payload.availability_status,
     )
     db.add(vendor)
     await db.flush()
@@ -193,6 +229,14 @@ async def update_vendor(
         changes["company_name"] = cleaned_name
     if "email" in changes and changes["email"] is not None:
         changes["email"] = str(changes["email"]).lower()
+    if "phone" in changes or "voice_consent" in changes:
+        consent = changes.pop("voice_consent", None)
+        phone = changes.pop("phone", None)
+        # An explicit `phone: null` clears the number; omitting the field leaves it alone.
+        if "phone" in payload.model_fields_set:
+            changes.update(_voice_fields(phone, consent))
+        elif consent is not None:
+            _apply_consent(vendor, consent)
     for field, value in changes.items():
         if value is None and field in {"company_name", "rating", "avg_delivery_days", "is_archived"}:
             continue

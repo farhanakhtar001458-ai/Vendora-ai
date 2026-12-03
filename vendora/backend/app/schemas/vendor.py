@@ -32,6 +32,18 @@ def _clean_whatsapp(value: str | None) -> str | None:
     return cleaned
 
 
+AVAILABILITY_STATUSES = ("AVAILABLE", "BUSY", "UNAVAILABLE")
+
+
+def _clean_availability(value: str | None) -> str | None:
+    if value is None or not str(value).strip():
+        return None
+    cleaned = str(value).strip().upper()
+    if cleaned not in AVAILABILITY_STATUSES:
+        raise ValueError(f"availability_status must be one of {', '.join(AVAILABILITY_STATUSES)}")
+    return cleaned
+
+
 class VendorBase(BaseModel):
     company_name: str = Field(min_length=2, max_length=200)
     contact_name: str | None = Field(default=None, max_length=160)
@@ -42,6 +54,17 @@ class VendorBase(BaseModel):
     city: str | None = Field(default=None, max_length=80)
     rating: float = Field(default=3.5, ge=0, le=5)
     avg_delivery_days: int = Field(default=10, ge=0, le=365)
+    #: Voice procurement. The number is encrypted at rest and only ever returned masked.
+    phone: str | None = Field(default=None, max_length=24)
+    #: The vendor's permission to be called by the AI. Without it the vendor is excluded.
+    voice_consent: bool = False
+    min_order_quantity: Decimal | None = Field(default=None, ge=0)
+    availability_status: str | None = Field(default=None, max_length=24)
+
+    @field_validator("availability_status", mode="before")
+    @classmethod
+    def _availability(cls, value: str | None) -> str | None:
+        return _clean_availability(value)
 
     @field_validator("gstin", mode="before")
     @classmethod
@@ -69,6 +92,15 @@ class VendorUpdate(BaseModel):
     rating: float | None = Field(default=None, ge=0, le=5)
     avg_delivery_days: int | None = Field(default=None, ge=0, le=365)
     is_archived: bool | None = None
+    phone: str | None = Field(default=None, max_length=24)
+    voice_consent: bool | None = None
+    min_order_quantity: Decimal | None = Field(default=None, ge=0)
+    availability_status: str | None = Field(default=None, max_length=24)
+
+    @field_validator("availability_status", mode="before")
+    @classmethod
+    def _availability(cls, value: str | None) -> str | None:
+        return _clean_availability(value)
 
     @field_validator("gstin", mode="before")
     @classmethod
@@ -97,6 +129,17 @@ class VendorOut(BaseModel):
     avg_delivery_days: int
     is_archived: bool
     created_at: datetime
+    #: Voice procurement (masked only — the clear-text number is never returned).
+    phone_masked: str | None = None
+    voice_consent: bool = False
+    voice_consent_at: datetime | None = None
+    min_order_quantity: float | None = None
+    availability_status: str | None = None
+
+    @field_validator("min_order_quantity", mode="before")
+    @classmethod
+    def _decimal_moq(cls, value: object) -> float | None:
+        return float(Decimal(str(value))) if value is not None else None
 
     @field_validator("rating", mode="before")
     @classmethod
