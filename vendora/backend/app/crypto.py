@@ -91,7 +91,17 @@ class EncryptedString(TypeDecorator):
         return encrypt(value)
 
     def process_result_value(self, value: str | None, dialect) -> str | None:  # noqa: ANN001
-        return decrypt(value)
+        try:
+            return decrypt(value)
+        except VoiceCryptoError:
+            # A rotated or missing key must not turn every request that touches the row
+            # into a 500. The number reads as absent (the masked column still shows it),
+            # the caller is told the phone is missing, and the misconfiguration is logged.
+            logger.error(
+                "voice_phone_decrypt_failed: stored phone data is unreadable with the current "
+                "VOICE_ENCRYPTION_KEY"
+            )
+            return None
 
 
 # --------------------------------------------------------------------------- #

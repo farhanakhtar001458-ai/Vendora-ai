@@ -8,12 +8,20 @@ from fastapi import APIRouter, Query, status
 from sqlalchemy import func, or_, select
 
 from app.auth.dependencies import CurrentOrg, CurrentUser, DbSession
+from app.config import settings
 from app.crypto import mask_phone, normalise_e164
 from app.enums import AuditAction
 from app.models import Vendor
 from app.schemas.common import ListEnvelope, OkResponse, page_bounds
 from app.schemas.vendor import VendorCategories, VendorCreate, VendorOut, VendorUpdate
-from app.services.errors import bad_request, conflict, forbidden, not_found, unprocessable
+from app.services.errors import (
+    bad_request,
+    conflict,
+    forbidden,
+    not_found,
+    service_unavailable,
+    unprocessable,
+)
 from app.services.rfq_service import audit_quietly
 from app.utils import utcnow
 
@@ -105,6 +113,13 @@ def _voice_fields(phone: str | None, consent: bool | None) -> dict[str, object]:
     """Validate the voice number and build the encrypted + masked pair."""
     fields: dict[str, object] = {"phone": None, "phone_masked": None}
     if phone:
+        if settings.is_production and not settings.voice_encryption_key:
+            # Never fall back to a JWT_SECRET-derived key in production: numbers written
+            # that way could not be read again once a real key is configured.
+            raise service_unavailable(
+                "Phone numbers cannot be stored until VOICE_ENCRYPTION_KEY is configured",
+                code="VOICE_ENCRYPTION_KEY_MISSING",
+            )
         normalised = normalise_e164(phone)
         if normalised is None:
             raise unprocessable(

@@ -622,6 +622,21 @@ async def test_vendor_voice_fields_are_editable_and_masked(client, buyer_headers
     await client.delete(f"/api/v1/vendors/{vendor['id']}", headers=buyer_headers)
 
 
+async def test_production_refuses_to_store_a_phone_without_an_encryption_key(client, buyer_headers, monkeypatch):
+    from app.config import settings
+
+    monkeypatch.setattr(settings, "voice_encryption_key", "")
+    monkeypatch.setattr(settings, "env", "production")
+    blocked = await client.post(
+        "/api/v1/vendors", json={"company_name": "No Key Metals", "phone": "9820011009"}, headers=buyer_headers
+    )
+    assert blocked.status_code == 503 and blocked.json()["code"] == "VOICE_ENCRYPTION_KEY_MISSING"
+    # Vendors without a number are unaffected.
+    ok = await client.post("/api/v1/vendors", json={"company_name": "No Key Metals"}, headers=buyer_headers)
+    assert ok.status_code == 201 and ok.json()["phone_masked"] is None
+    await client.delete(f"/api/v1/vendors/{ok.json()['id']}", headers=buyer_headers)
+
+
 async def test_phone_numbers_are_encrypted_at_rest(db_session, mock_telephony):
     org, admin = await _org_and_admin(db_session)
     vendor = await _make_vendor(db_session, org.id, name="Encrypted Steel", phone="+919820033003")
