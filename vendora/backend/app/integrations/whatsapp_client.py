@@ -79,7 +79,7 @@ async def send_whatsapp(*, to: str, body_text: str) -> SendResult:
         return SendResult(
             ok=False,
             provider="whatsapp",
-            error="WhatsApp is not configured (WHATSAPP_TOKEN / WHATSAPP_PHONE_NUMBER_ID)",
+            error="WhatsApp is not configured (WHATSAPP_ACCESS_TOKEN / WHATSAPP_PHONE_NUMBER_ID)",
         )
 
     payload = {
