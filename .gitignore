@@ -30,3 +30,6 @@ var/storage/
 *.sqlite3
 *.db
 .DS_Store
+
+# Presentation QA renders (regenerated from the PDF export)
+presentations/qa/
