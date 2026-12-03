@@ -17,6 +17,10 @@ const EMPTY = {
   city: '',
   rating: '4.0',
   avg_delivery_days: '7',
+  phone: '',
+  voice_consent: false,
+  min_order_quantity: '',
+  availability_status: 'AVAILABLE' as 'AVAILABLE' | 'BUSY' | 'UNAVAILABLE',
 };
 
 export function VendorDrawer({
@@ -50,6 +54,11 @@ export function VendorDrawer({
             city: vendor.city ?? '',
             rating: String(vendor.rating),
             avg_delivery_days: String(vendor.avg_delivery_days),
+            // The number is never returned in clear text; blank keeps the one on file.
+            phone: '',
+            voice_consent: vendor.voice_consent,
+            min_order_quantity: vendor.min_order_quantity === null ? '' : String(vendor.min_order_quantity),
+            availability_status: vendor.availability_status ?? 'AVAILABLE',
           }
         : EMPTY,
     );
@@ -69,7 +78,12 @@ export function VendorDrawer({
       city: form.city.trim() || null,
       rating: Number(form.rating),
       avg_delivery_days: Number(form.avg_delivery_days),
+      voice_consent: form.voice_consent,
+      min_order_quantity: form.min_order_quantity.trim() ? Number(form.min_order_quantity) : null,
+      availability_status: form.availability_status,
     };
+    // On edit, an empty phone field means "keep the number on file".
+    if (!vendor || form.phone.trim()) payload.phone = form.phone.trim() || null;
     try {
       const saved = vendor ? await api.updateVendor(vendor.id, payload) : await api.createVendor(payload);
       toast(vendor ? 'Vendor updated' : `${saved.company_name} added`, { variant: 'success' });
@@ -185,6 +199,71 @@ export function VendorDrawer({
               ))}
             </select>
           </Field>
+        </div>
+
+        <div className="rounded-control border border-border bg-canvas p-3">
+          <p className="text-[12px] font-semibold text-ink">Voice calling</p>
+          <p className="mt-0.5 text-[11px] text-ink-secondary">
+            The AI may only call vendors with a number and recorded consent. The number is encrypted and shown masked.
+          </p>
+          <div className="mt-3 grid grid-cols-2 gap-3">
+            <Field
+              label="Phone"
+              htmlFor="phone"
+              hint={vendor?.phone_masked ? `On file: ${vendor.phone_masked}. Leave blank to keep it.` : '10-digit mobile or +country code'}
+            >
+              <input
+                id="phone"
+                value={form.phone}
+                onChange={(event) => setForm({ ...form, phone: event.target.value })}
+                className="vnd-input font-mono"
+                placeholder="+91 98260 11223"
+                autoComplete="tel"
+                maxLength={24}
+              />
+            </Field>
+            <Field label="Availability" htmlFor="availability_status">
+              <select
+                id="availability_status"
+                value={form.availability_status}
+                onChange={(event) =>
+                  setForm({ ...form, availability_status: event.target.value as typeof form.availability_status })
+                }
+                className="vnd-select"
+              >
+                <option value="AVAILABLE">Available</option>
+                <option value="BUSY">Busy</option>
+                <option value="UNAVAILABLE">Unavailable</option>
+              </select>
+            </Field>
+            <Field label="Minimum order quantity" htmlFor="min_order_quantity" hint="Optional; larger than the RFQ excludes the vendor">
+              <input
+                id="min_order_quantity"
+                type="number"
+                min={0}
+                step="any"
+                value={form.min_order_quantity}
+                onChange={(event) => setForm({ ...form, min_order_quantity: event.target.value })}
+                className="vnd-input font-mono tabular-nums"
+              />
+            </Field>
+            <div className="flex items-end pb-1">
+              <label className="flex items-start gap-2 text-[12px] text-ink">
+                <input
+                  type="checkbox"
+                  className="mt-0.5 h-4 w-4 rounded border-border accent-accent"
+                  checked={form.voice_consent}
+                  onChange={(event) => setForm({ ...form, voice_consent: event.target.checked })}
+                />
+                <span>
+                  This vendor has agreed to receive AI voice calls
+                  {vendor?.voice_consent_at ? (
+                    <span className="block text-[11px] text-ink-muted">Recorded {vendor.voice_consent_at.slice(0, 10)}</span>
+                  ) : null}
+                </span>
+              </label>
+            </div>
+          </div>
         </div>
 
         <div className="grid grid-cols-2 gap-3">

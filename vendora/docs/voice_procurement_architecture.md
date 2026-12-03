@@ -1,7 +1,8 @@
 # Vendora AI — Voice Procurement & 3-Way Conference Calling
 
-**Status (2026-12-03):** backend implemented and tested on branch `arena/f8bd621b-vendora-ai`;
-frontend section, production configuration and deployment are **not** done yet (see §8).
+**Status (2026-12-03):** backend and the frontend "AI Voice Procurement" section are
+implemented and tested on branch `arena/f8bd621b-vendora-ai`; production configuration
+(provider account, secrets) and deployment are **not** done yet (see §8).
 **Scope:** an AI voice agent that calls vendors, records a structured quotation, keeps the
 vendor on a conference bridge, calls the buyer, and only connects the two after explicit
 buyer approval.
@@ -125,6 +126,12 @@ GET|POST /telephony/twilio/...                 signed TwiML endpoints (voice, ga
 WS     /media-stream/{provider}                AgentStream / Twilio Media Streams
 ```
 
+Vendor voice data lives on the existing vendor directory: `POST`/`PATCH /api/v1/vendors`
+accept `phone`, `voice_consent`, `min_order_quantity` and `availability_status`; the number
+is normalised to E.164, encrypted at rest and only ever returned as `phone_masked`.
+Omitting `phone` on an update keeps the number on file, `phone: null` clears it, and
+`voice_consent` records (or withdraws) the timestamped permission to be called.
+
 ## 5. Provider requirements (verified 2026-12-03)
 
 | Requirement | Exotel | Twilio |
@@ -192,7 +199,8 @@ credentials are required. The production gate refuses to boot when `VOICE_PROVID
 | Conversation, extraction, comparison, speech | done | unit tests, including "do not connect" = decline |
 | Service layer, job queue, REST + telephony routers | done | integration tests on the mock provider |
 | Voice test suite | done | `tests/test_voice_engine.py`, `tests/test_voice_procurement.py`; full suite green |
-| Frontend "AI Voice Procurement" section | **not started** | — |
+| Vendor voice fields on `/vendors` (encrypted phone, consent, MOQ, availability) | done | API test `test_vendor_voice_fields_are_editable_and_masked`; ciphertext checked in the stored column |
+| Frontend "AI Voice Procurement" section | done | `tsc --noEmit`, `next lint`, `next build` clean; four pages rendered and driven in jsdom against mocked API responses; full campaign flow (create → start → simulate → quotation → comparison → summary → dashboard) run against the local API |
 | Production secrets / provider account / DLT declaration | **not started** | — |
 | Deployment (Supabase migration, Render, Vercel) | **not started** | — |
 

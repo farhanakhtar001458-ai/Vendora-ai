@@ -109,6 +109,23 @@ export default function VendorsPage() {
         ),
       },
       {
+        id: 'voice',
+        header: 'Voice',
+        cell: ({ row }) =>
+          row.original.phone_masked && row.original.voice_consent ? (
+            <span className="vnd-pill-success normal-case" title={`Callable on ${row.original.phone_masked}`}>
+              Callable
+            </span>
+          ) : (
+            <span
+              className="vnd-pill-neutral normal-case"
+              title={row.original.phone_masked ? 'No voice-call consent on file' : 'No phone number on file'}
+            >
+              {row.original.phone_masked ? 'No consent' : 'No number'}
+            </span>
+          ),
+      },
+      {
         accessorKey: 'gstin',
         header: 'GSTIN',
         cell: ({ row }) => (

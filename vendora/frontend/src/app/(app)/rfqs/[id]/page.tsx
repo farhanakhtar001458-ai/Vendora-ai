@@ -11,6 +11,7 @@ import {
   FileSpreadsheet,
   FileText,
   Package,
+  PhoneCall,
   Plus,
   Send,
   ShoppingCart,
@@ -277,6 +278,12 @@ export default function RfqDetailPage({ params }: { params: Promise<{ id: string
             >
               Add quote
             </Button>
+            {canCreatePo ? (
+              <Link href={`/voice/new?rfq_id=${rfq.id}`} className="vnd-btn-secondary">
+                <PhoneCall size={15} aria-hidden />
+                Voice campaign
+              </Link>
+            ) : null}
           </>
         }
       />

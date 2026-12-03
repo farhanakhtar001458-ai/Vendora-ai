@@ -7,6 +7,7 @@ import {
   FileText,
   LayoutDashboard,
   LogOut,
+  PhoneCall,
   Settings2,
   ShoppingCart,
   X,
@@ -21,6 +22,7 @@ const NAV = [
   { href: '/dashboard', label: 'Dashboard', icon: LayoutDashboard },
   { href: '/rfqs', label: 'RFQs', icon: FileText },
   { href: '/vendors', label: 'Vendors', icon: Building2 },
+  { href: '/voice', label: 'AI Voice', icon: PhoneCall },
   { href: '/purchase-orders', label: 'Purchase Orders', icon: ShoppingCart },
   { href: '/settings', label: 'Team & Settings', icon: Settings2 },
 ] as const;

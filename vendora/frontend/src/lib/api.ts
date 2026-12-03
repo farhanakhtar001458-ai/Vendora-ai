@@ -30,6 +30,23 @@ import type {
   UserRole,
   Vendor,
 } from '@/types/api';
+import type {
+  ComparisonCriterionKey,
+  DiscoveredVendor,
+  DiscoveryResponse,
+  ManualNegotiationResult,
+  PhoneVerificationRequest,
+  PhoneVerificationResult,
+  TranscriptLine,
+  VoiceCall,
+  VoiceCampaign,
+  VoiceCampaignDetail,
+  VoiceComparison,
+  VoiceConfig,
+  VoiceDashboard,
+  VoiceQuotation,
+  VoiceRfqSummary,
+} from '@/types/voice';
 
 export const ACCESS_TOKEN_KEY = 'vendora.access_token';
 export const REFRESH_TOKEN_KEY = 'vendora.refresh_token';
@@ -152,6 +169,8 @@ interface RequestOptions {
   body?: unknown;
   formData?: FormData;
   query?: Record<string, string | number | boolean | undefined | null>;
+  /** Extra request headers (e.g. `Idempotency-Key`); never used for auth. */
+  headers?: Record<string, string>;
   auth?: boolean;
   signal?: AbortSignal;
   retryOnAuthError?: boolean;
@@ -202,8 +221,9 @@ async function refreshSession(): Promise<boolean> {
 }
 
 export async function request<T>(path: string, options: RequestOptions = {}): Promise<T> {
-  const { method = 'GET', body, formData, query, auth = true, signal, retryOnAuthError = true } = options;
-  const headers: Record<string, string> = { Accept: 'application/json' };
+  const { method = 'GET', body, formData, query, headers: extraHeaders, auth = true, signal, retryOnAuthError = true } =
+    options;
+  const headers: Record<string, string> = { Accept: 'application/json', ...extraHeaders };
 
   if (auth) {
     const token = getAccessToken();
@@ -281,6 +301,33 @@ export interface RfqCreatePayload {
   dispatch_now?: boolean;
 }
 
+export interface VoiceCampaignCreate {
+  rfq_id: string;
+  vendor_ids: string[];
+  buyer_phone?: string | null;
+  language?: 'en-IN' | 'hi-IN' | 'hinglish';
+  max_vendors?: number;
+  target_unit_price?: number | null;
+  requirements?: Record<string, unknown>;
+}
+
+export interface VoiceNegotiationCreate {
+  event_type:
+    | 'PRICE_PROPOSED'
+    | 'PRICE_AGREED'
+    | 'QUANTITY_CHANGED'
+    | 'DELIVERY_CHANGED'
+    | 'PAYMENT_CHANGED'
+    | 'WARRANTY_CHANGED'
+    | 'OTHER_TERM_CHANGED';
+  field_name: string;
+  previous_value?: string | null;
+  new_value?: string | null;
+  proposed_by?: 'AI_AGENT' | 'VENDOR' | 'BUYER';
+  accepted?: boolean | null;
+  notes?: string | null;
+}
+
 export interface VendorPayload {
   company_name: string;
   contact_name?: string | null;
@@ -291,6 +338,11 @@ export interface VendorPayload {
   city?: string | null;
   rating?: number;
   avg_delivery_days?: number;
+  /** Voice procurement. Omit `phone` on update to keep the number already on file. */
+  phone?: string | null;
+  voice_consent?: boolean;
+  min_order_quantity?: number | null;
+  availability_status?: 'AVAILABLE' | 'BUSY' | 'UNAVAILABLE' | null;
 }
 
 export const api = {
@@ -409,6 +461,89 @@ export const api = {
 
   /* ---- meta ---- */
   meta: () => request<ApiMeta>('/meta', { auth: false }),
+
+  /* ---- AI voice procurement ---- */
+  voice: {
+    config: () => request<VoiceConfig>('/voice-procurement/config'),
+    dashboard: () => request<VoiceDashboard>('/voice-procurement/dashboard'),
+    discoverVendors: (rfqId: string, query?: { category?: string; city?: string }) =>
+      request<DiscoveryResponse>(`/voice-procurement/rfqs/${rfqId}/vendors`, { query }),
+    createCampaign: (payload: VoiceCampaignCreate, idempotencyKey: string) =>
+      request<VoiceCampaign>('/voice-procurement/campaigns', {
+        method: 'POST',
+        body: payload,
+        headers: { 'Idempotency-Key': idempotencyKey },
+      }),
+    listCampaigns: (query?: { status?: string; limit?: number; offset?: number }) =>
+      request<ListEnvelope<VoiceCampaign>>('/voice-procurement/campaigns', { query }),
+    getCampaign: (id: string) => request<VoiceCampaignDetail>(`/voice-procurement/campaigns/${id}`),
+    campaignVendors: (id: string) =>
+      request<{ items: DiscoveredVendor[]; total: number }>(`/voice-procurement/campaigns/${id}/vendors`),
+    startCampaign: (id: string, confirm: boolean) =>
+      request<VoiceCampaign>(`/voice-procurement/campaigns/${id}/start`, { method: 'POST', body: { confirm } }),
+    pauseCampaign: (id: string) =>
+      request<VoiceCampaign>(`/voice-procurement/campaigns/${id}/pause`, { method: 'POST', body: {} }),
+    resumeCampaign: (id: string) =>
+      request<VoiceCampaign>(`/voice-procurement/campaigns/${id}/resume`, { method: 'POST', body: {} }),
+    cancelCampaign: (id: string, reason?: string) =>
+      request<VoiceCampaign>(`/voice-procurement/campaigns/${id}/cancel`, { method: 'POST', body: { reason } }),
+    listCalls: (query?: { status?: string; campaign_id?: string; rfq_id?: string; limit?: number; offset?: number }) =>
+      request<ListEnvelope<VoiceCall>>('/voice-procurement/calls', { query }),
+    getCall: (id: string) => request<VoiceCall>(`/voice-procurement/calls/${id}`),
+    transcript: (id: string) =>
+      request<{ items: TranscriptLine[]; total: number }>(`/voice-procurement/calls/${id}/transcript`),
+    quotation: (id: string) =>
+      request<{ quotation: VoiceQuotation | null; not_provided?: string[] }>(`/voice-procurement/calls/${id}/quotation`),
+    pauseCall: (id: string) =>
+      request<VoiceCall>(`/voice-procurement/calls/${id}/pause`, { method: 'POST', body: {} }),
+    resumeCall: (id: string) =>
+      request<VoiceCall>(`/voice-procurement/calls/${id}/resume`, { method: 'POST', body: {} }),
+    buyerDecision: (id: string, decision: 'APPROVED' | 'DECLINED' | 'CALL_LATER', notes?: string) =>
+      request<VoiceCall>(`/voice-procurement/calls/${id}/buyer-approval`, {
+        method: 'POST',
+        body: { decision, notes },
+      }),
+    recordNegotiation: (id: string, payload: VoiceNegotiationCreate) =>
+      request<ManualNegotiationResult>(`/voice-procurement/calls/${id}/negotiations`, { method: 'POST', body: payload }),
+    retryCall: (id: string) =>
+      request<VoiceCall>(`/voice-procurement/calls/${id}/retry`, { method: 'POST', body: {} }),
+    simulateCall: (id: string, payload: { vendor_script?: string[]; buyer_reply?: string }) =>
+      request<VoiceCall>(`/voice-procurement/calls/${id}/simulate`, { method: 'POST', body: payload }),
+    endConference: (id: string) =>
+      request<{ ok: boolean; status: string; end_reason: string | null }>(`/voice-procurement/conferences/${id}/end`, {
+        method: 'POST',
+        body: {},
+      }),
+    setConferenceAi: (id: string, payload: { enabled?: boolean; muted?: boolean }) =>
+      request<{ ai_enabled: boolean; ai_muted: boolean }>(`/voice-procurement/conferences/${id}/ai`, {
+        method: 'POST',
+        body: payload,
+      }),
+    speakInConference: (id: string, text: string) =>
+      request<{ ok?: boolean; text?: string }>(`/voice-procurement/conferences/${id}/speak`, {
+        method: 'POST',
+        body: { text },
+      }),
+    rfqQuotations: (rfqId: string) =>
+      request<{ items: VoiceQuotation[]; total: number }>(`/voice-procurement/rfqs/${rfqId}/quotations`),
+    rfqComparison: (rfqId: string, weights?: Partial<Record<ComparisonCriterionKey, number>>) =>
+      request<VoiceComparison>(`/voice-procurement/rfqs/${rfqId}/comparison`, { query: weights }),
+    rfqSummary: (rfqId: string) => request<VoiceRfqSummary>(`/voice-procurement/rfqs/${rfqId}/summary`),
+    verifyQuotation: (quotationId: string, fields: Record<string, string>) =>
+      request<VoiceQuotation>(`/voice-procurement/quotations/${quotationId}/verify`, {
+        method: 'POST',
+        body: { fields },
+      }),
+    requestPhoneVerification: (phone: string) =>
+      request<PhoneVerificationRequest>('/voice-procurement/buyer-phone/request-verification', {
+        method: 'POST',
+        body: { phone },
+      }),
+    verifyPhone: (code: string) =>
+      request<PhoneVerificationResult>('/voice-procurement/buyer-phone/verify', { method: 'POST', body: { code } }),
+    purgeExpired: () =>
+      request<{ ok: boolean } & Record<string, number>>('/voice-procurement/admin/purge', { method: 'POST', body: {} }),
+  },
 
   /* ---- health ---- */
   health: () => request<{ status: string; app: string; version: string; env: string }>('/health', { auth: false }),

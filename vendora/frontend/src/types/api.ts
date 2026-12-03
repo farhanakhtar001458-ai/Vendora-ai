@@ -49,6 +49,9 @@ export interface User {
   is_active: boolean;
   last_login_at: string | null;
   created_at: string;
+  /** Voice procurement: masked buyer number and when it was verified (null = not verified). */
+  phone_masked?: string | null;
+  phone_verified_at?: string | null;
 }
 
 export interface AuthSession {
@@ -59,6 +62,8 @@ export interface AuthSession {
   user: User;
   organization: Organization;
 }
+
+export type VendorAvailability = 'AVAILABLE' | 'BUSY' | 'UNAVAILABLE';
 
 export interface Vendor {
   id: string;
@@ -74,6 +79,12 @@ export interface Vendor {
   avg_delivery_days: number;
   is_archived: boolean;
   created_at: string;
+  /** Voice procurement: masked number, permission to be called, MOQ and availability. */
+  phone_masked: string | null;
+  voice_consent: boolean;
+  voice_consent_at: string | null;
+  min_order_quantity: number | null;
+  availability_status: VendorAvailability | null;
 }
 
 export interface Rfq {
