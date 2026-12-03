@@ -30,7 +30,7 @@ You also need, for a fully live deployment:
 | --- | --- | --- |
 | LLM | Gemini or OpenAI API key (`MOCK_AI=false`) | `GEMINI_API_KEY` / `OPENAI_API_KEY` |
 | Email | Resend API key **or** SMTP host/user/password | `RESEND_API_KEY` / `SMTP_*` |
-| WhatsApp | Meta Cloud API token + phone number id | `WHATSAPP_TOKEN`, `WHATSAPP_PHONE_NUMBER_ID` |
+| WhatsApp | Meta Cloud API token + phone number id | `WHATSAPP_ACCESS_TOKEN`, `WHATSAPP_PHONE_NUMBER_ID` |
 | Storage | S3-compatible bucket (R2, S3, Spaces, MinIO) | `S3_*` |
 | Domain | `app.yourdomain.com` (web) and `api.yourdomain.com` (API) | DNS |
 
@@ -70,7 +70,7 @@ S3_ENDPOINT_URL=https://<account>.r2.cloudflarestorage.com
 S3_ACCESS_KEY=<key>
 S3_SECRET_KEY=<key>
 S3_REGION=auto
-WHATSAPP_TOKEN=<token>
+WHATSAPP_ACCESS_TOKEN=<token>
 WHATSAPP_PHONE_NUMBER_ID=<id>
 WHATSAPP_VERIFY_TOKEN=<random>
 WHATSAPP_WEBHOOK_SECRET=<32-byte hex>
