@@ -9,7 +9,7 @@ from __future__ import annotations
 from functools import lru_cache
 from pathlib import Path
 
-from pydantic import field_validator
+from pydantic import AliasChoices, Field, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 BACKEND_DIR = Path(__file__).resolve().parent.parent
@@ -74,7 +74,7 @@ class Settings(BaseSettings):
     smtp_use_tls: bool = True
 
     # --- WhatsApp --------------------------------------------------------
-    whatsapp_token: str = ""
+    whatsapp_token: str = Field(default="", validation_alias=AliasChoices("WHATSAPP_ACCESS_TOKEN", "WHATSAPP_TOKEN"))
     whatsapp_phone_number_id: str = ""
     whatsapp_business_account_id: str = ""
     whatsapp_webhook_secret: str = "dev-whatsapp-webhook-secret"
