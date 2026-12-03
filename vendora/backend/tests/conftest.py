@@ -44,6 +44,17 @@ os.environ.update(
         "INBOUND_EMAIL_SECRET": "test-inbound-secret",
         "WHATSAPP_WEBHOOK_SECRET": "test-whatsapp-secret",
         "PW_HASH": "bcrypt",
+        # Voice procurement: mock telephony only, never a real call; calling window always open.
+        "VOICE_PROVIDER": "mock",
+        "VOICE_WORKER_ENABLED": "false",
+        "VOICE_STT_PROVIDER": "mock",
+        "VOICE_TTS_PROVIDER": "mock",
+        "VOICE_RECORDING_ENABLED": "true",
+        "VOICE_CALLING_WINDOW_START": "0",
+        "VOICE_CALLING_WINDOW_END": "24",
+        "VOICE_WEBHOOK_SECRET": "test-voice-webhook-secret-0123456789",
+        "VOICE_TOKEN_SECRET": "test-voice-token-secret-0123456789",
+        "VOICE_ENCRYPTION_KEY": "dGVzdC1vbmx5LXZvaWNlLWtleS0wMTIzNDU2Nzg5MDEyMzQ1Njc4OQ==",
     }
 )
 

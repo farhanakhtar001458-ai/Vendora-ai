@@ -9,8 +9,9 @@ Every error leaves the process as the contract envelope
 
 from __future__ import annotations
 
+import asyncio
 import logging
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, suppress
 from typing import Any
 
 from fastapi import FastAPI, Request
@@ -124,8 +125,21 @@ async def lifespan(app: FastAPI):  # noqa: ANN201, ARG001
             settings.mock_external,
             settings.storage_backend,
         )
-    yield
-    await dispose_engine()
+    worker_stop: asyncio.Event | None = None
+    worker_task: asyncio.Task | None = None
+    if settings.voice_worker_is_enabled:
+        from app.services.voice_jobs import worker_loop
+
+        worker_stop = asyncio.Event()
+        worker_task = asyncio.create_task(worker_loop(worker_stop), name="voice-job-worker")
+    try:
+        yield
+    finally:
+        if worker_task is not None and worker_stop is not None:
+            worker_stop.set()
+            with suppress(asyncio.TimeoutError, asyncio.CancelledError):
+                await asyncio.wait_for(worker_task, timeout=5)
+        await dispose_engine()
 
 
 def create_app() -> FastAPI:
@@ -195,6 +209,8 @@ def create_app() -> FastAPI:
     # --- feature modules ------------------------------------------------
     include("app.storage.downlink", "router", prefix=API)
     include("app.integrations.webhook_router", "router")
+    include("app.api.voice_procurement", "router", prefix=API)
+    include("app.api.voice_telephony", "router", prefix=API)
 
     if not settings.is_production:
         include("app.api.dev_simulator", "router", prefix=API)

@@ -92,6 +92,62 @@ class Settings(BaseSettings):
     s3_region: str = "auto"
     s3_presign_expires_seconds: int = 3600
 
+    # --- AI voice procurement -------------------------------------------
+    # `voice_enabled=None` means "enabled outside production"; a production boot with no
+    # telephony credentials therefore keeps working exactly as before.
+    voice_enabled: bool | None = None
+    #: Run the durable job worker inside the API process (None = on outside tests).
+    voice_worker_enabled: bool | None = None
+    voice_provider: str = "mock"  # mock | twilio | exotel
+    voice_agent_name: str = "Vendora AI"
+    voice_agent_model: str = ""  # blank = use AI_MODEL
+    voice_agent_language: str = "en-IN"  # en-IN | hi-IN | hinglish
+    voice_call_timeout: int = 30  # ring timeout, seconds
+    voice_hold_timeout: int = 120  # max seconds a vendor waits on hold
+    voice_max_concurrent_calls: int = 5
+    voice_max_call_attempts: int = 2
+    voice_retry_delay_seconds: int = 300
+    voice_daily_call_limit: int = 200  # per organisation
+    voice_campaign_start_limit_per_hour: int = 10
+    voice_recording_enabled: bool = False
+    voice_recording_consent_required: bool = True
+    voice_live_transcription_enabled: bool = False
+    voice_speech_mode: str = "provider"  # provider | media_stream
+    voice_stt_provider: str = "openai"  # openai | mock
+    voice_tts_provider: str = "openai"  # openai | mock | provider
+    voice_stt_model: str = "whisper-1"
+    voice_tts_model: str = "tts-1"
+    voice_tts_voice: str = "nova"
+    voice_calling_window_start: int = 9  # local hour, inclusive
+    voice_calling_window_end: int = 21  # local hour, exclusive
+    voice_timezone: str = "Asia/Kolkata"
+    voice_data_retention_days: int = 180
+    voice_webhook_secret: str = "dev-voice-webhook-secret"
+    voice_token_secret: str = ""  # blank = derive from JWT_SECRET
+    voice_encryption_key: str = ""  # blank = derive from JWT_SECRET (development only)
+    voice_buyer_summary_max_chars: int = 900
+
+    # --- Telephony: Twilio -------------------------------------------------
+    twilio_account_sid: str = ""
+    twilio_auth_token: str = ""
+    twilio_phone_number: str = ""
+    twilio_speech_model: str = "phone_call"
+    twilio_voice: str = "Polly.Aditi"
+    twilio_hold_music_url: str = ""
+
+    # --- Telephony: Exotel -------------------------------------------------
+    exotel_api_key: str = ""
+    exotel_api_token: str = ""
+    exotel_account_sid: str = ""
+    exotel_subdomain: str = "api.in.exotel.com"
+    exotel_cpaas_base_url: str = "https://cpaas-api.in.exotel.com"
+    exotel_caller_id: str = ""
+    #: ExoML legs require a gRPC endpoint for leg events; see docs/voice_procurement_architecture.md
+    exotel_leg_event_endpoint: str = ""
+    exotel_hold_music_url: str = ""
+    #: S3/HTTPS destination Exotel pushes recordings to (required for recording).
+    exotel_recording_storage_url: str = ""
+
     # --- Seed / demo -----------------------------------------------------
     seed_admin_email: str = "admin@northforge.example"
     seed_admin_password: str = "Vendora@2026"
@@ -145,6 +201,55 @@ class Settings(BaseSettings):
         """Alembic / script friendly sync DSN derived from the async DSN."""
         return self.database_url.replace("+asyncpg", "").replace("+aiosqlite", "")
 
+    # --- Voice procurement helpers ---------------------------------------
+
+    @property
+    def voice_provider_name(self) -> str:
+        return (self.voice_provider or "mock").strip().lower()
+
+    @property
+    def voice_is_enabled(self) -> bool:
+        """Voice procurement is on by default everywhere except production."""
+        if self.voice_enabled is not None:
+            return self.voice_enabled
+        return not self.is_production
+
+    @property
+    def voice_is_mock(self) -> bool:
+        return self.voice_provider_name == "mock"
+
+    @property
+    def voice_worker_is_enabled(self) -> bool:
+        if self.voice_worker_enabled is not None:
+            return self.voice_worker_enabled
+        return self.voice_is_enabled and not self.is_test
+
+    def voice_missing_credentials(self) -> list[str]:
+        """Names of the environment variables the selected provider still needs."""
+        provider = self.voice_provider_name
+        if provider == "twilio":
+            required = {
+                "TWILIO_ACCOUNT_SID": self.twilio_account_sid,
+                "TWILIO_AUTH_TOKEN": self.twilio_auth_token,
+                "TWILIO_PHONE_NUMBER": self.twilio_phone_number,
+            }
+        elif provider == "exotel":
+            required = {
+                "EXOTEL_API_KEY": self.exotel_api_key,
+                "EXOTEL_API_TOKEN": self.exotel_api_token,
+                "EXOTEL_ACCOUNT_SID": self.exotel_account_sid,
+                "EXOTEL_CALLER_ID": self.exotel_caller_id,
+                "EXOTEL_LEG_EVENT_ENDPOINT": self.exotel_leg_event_endpoint,
+            }
+        else:
+            return []
+        return sorted(name for name, value in required.items() if not value)
+
+    def voice_public_url(self, path: str) -> str:
+        """Absolute provider-facing URL for `path` (webhooks, TwiML, media streams)."""
+        base = self.app_base_url.rstrip("/")
+        return f"{base}{path if path.startswith('/') else '/' + path}"
+
     #: Configuration that must never reach a production boot.
     def assert_production_safe(self) -> list[str]:
         """Return configuration problems that must block a production boot.
@@ -175,6 +280,41 @@ class Settings(BaseSettings):
                 errors.append(f"{name} must be a random value of at least 24 characters")
         if not (self.resend_api_key or self.smtp_host):
             errors.append("Configure RESEND_API_KEY or SMTP_HOST to send RFQs in production")
+
+        # Voice procurement: only enforced when it is switched on, so an existing
+        # production deployment keeps booting until a provider is deliberately configured.
+        if self.voice_is_enabled:
+            provider = self.voice_provider_name
+            if provider not in {"mock", "twilio", "exotel"}:
+                errors.append("VOICE_PROVIDER must be one of: mock, twilio, exotel")
+            elif provider == "mock":
+                errors.append(
+                    "VOICE_PROVIDER=mock cannot place calls in production; configure twilio "
+                    "or exotel, or set VOICE_ENABLED=false"
+                )
+            else:
+                missing = self.voice_missing_credentials()
+                if missing:
+                    errors.append("Voice provider credentials missing: " + ", ".join(missing))
+                if not self.voice_encryption_key:
+                    errors.append(
+                        "VOICE_ENCRYPTION_KEY must be set when voice calling is enabled "
+                        "(phone numbers are encrypted at rest)"
+                    )
+                if not self.voice_token_secret:
+                    errors.append(
+                        "VOICE_TOKEN_SECRET must be set when voice calling is enabled "
+                        "(signs per-call provider URLs)"
+                    )
+                if (
+                    not self.voice_webhook_secret
+                    or self.voice_webhook_secret.startswith("dev-")
+                    or len(self.voice_webhook_secret) < 24
+                ):
+                    errors.append("VOICE_WEBHOOK_SECRET must be a random value of at least 24 characters")
+                if self.voice_speech_mode == "media_stream" and self.voice_stt_provider == "openai":
+                    if not self.openai_api_key:
+                        errors.append("OPENAI_API_KEY is required for VOICE_STT_PROVIDER=openai")
         return errors
 
 
