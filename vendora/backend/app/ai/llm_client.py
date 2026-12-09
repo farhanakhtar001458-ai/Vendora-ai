@@ -1,10 +1,19 @@
 """Provider-agnostic async LLM client with mock mode and schema enforcement.
 
 * Providers: Google Gemini (`generateContent`) and OpenAI (`/v1/chat/completions`).
+* **Automatic model failover**: every request walks the ordered Gemini
+  model chain (primary → fallbacks) from `app.ai.model_failover`. A model
+  that returns 429/5xx, times out, fails at the transport level, or
+  produces no usable response is marked unavailable (circuit breaker) and
+  the next model serves the request — automatically, with no user retry.
 * `MOCK_AI=true` (the local default) or a missing API key short-circuits to a
-  deterministic mock payload with **zero network calls**.
-* Retries: exponential backoff with jitter, only for 429 / 5xx / timeouts.
+  deterministic mock payload with **zero network calls** — this is a dev/test
+  convenience only and never runs in production (config refuses mock mode
+  in prod).
 * Output: strict JSON. `extract_json` tolerates fenced blocks and leading prose.
+
+API keys never reach logs or client-visible errors: log records carry model
+names and status codes only, and user-facing errors are sanitized summaries.
 """
 
 from __future__ import annotations
@@ -16,17 +25,19 @@ import logging
 import random
 import re
 import time
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Callable
 from dataclasses import dataclass, field
 from typing import Any
 
 import httpx
 
+from app.ai import model_failover
 from app.config import settings
 
 logger = logging.getLogger("vendora.ai")
 
-GEMINI_BASE = "https://generativelanguage.googleapis.com/v1beta/models"
+def _gemini_base() -> str:
+    return (settings.gemini_base_url or "https://generativelanguage.googleapis.com/v1beta/models").rstrip("/")
 OPENAI_BASE = "https://api.openai.com/v1"
 
 _JSON_FENCE = re.compile(r"```(?:json)?\s*(.*?)```", re.DOTALL)
@@ -34,12 +45,20 @@ _RETRYABLE_STATUS = {408, 409, 425, 429, 500, 502, 503, 504}
 
 
 class LLMError(RuntimeError):
-    """Raised when the model cannot produce a usable structured response."""
+    """Raised when the model chain cannot produce a usable response."""
 
-    def __init__(self, message: str, *, status_code: int | None = None, retryable: bool = False) -> None:
+    def __init__(
+        self,
+        message: str,
+        *,
+        status_code: int | None = None,
+        retryable: bool = False,
+        model: str | None = None,
+    ) -> None:
         super().__init__(message)
         self.status_code = status_code
         self.retryable = retryable
+        self.model = model
 
 
 @dataclass(slots=True)
@@ -61,9 +80,10 @@ def provider() -> str:
 
 
 def model_name() -> str:
+    """Primary model of the chain (used for display/health endpoints)."""
     if provider() == "openai":
         return settings.ai_model or "gpt-4o-mini"
-    return settings.ai_model or "gemini-2.0-flash"
+    return model_failover.primary_model()
 
 
 def extract_json(text: str) -> dict[str, Any]:
@@ -141,9 +161,14 @@ def _openai_payload(
 
 
 async def _call_gemini(
-    client: httpx.AsyncClient, *, system_prompt: str, user_prompt: str, images: list[tuple[bytes, str]] | None
+    client: httpx.AsyncClient,
+    *,
+    model: str,
+    system_prompt: str,
+    user_prompt: str,
+    images: list[tuple[bytes, str]] | None,
 ) -> str:
-    url = f"{GEMINI_BASE}/{model_name()}:generateContent"
+    url = f"{_gemini_base()}/{model}:generateContent"
     response = await client.post(
         url,
         params={"key": settings.gemini_api_key},
@@ -154,17 +179,25 @@ async def _call_gemini(
             f"Gemini transient error {response.status_code}",
             status_code=response.status_code,
             retryable=True,
+            model=model,
         )
     if response.status_code >= 400:
         raise LLMError(
-            f"Gemini error {response.status_code}: {response.text[:300]}", status_code=response.status_code
+            f"Gemini error {response.status_code}",
+            status_code=response.status_code,
+            retryable=False,
+            model=model,
         )
     data = response.json()
     try:
         parts = data["candidates"][0]["content"]["parts"]
         return "".join(part.get("text", "") for part in parts)
     except (KeyError, IndexError, TypeError) as exc:
-        raise LLMError("Gemini returned an unexpected payload") from exc
+        raise LLMError(
+            "Gemini returned an unexpected payload",
+            retryable=True,
+            model=model,
+        ) from exc
 
 
 async def _call_openai(
@@ -180,16 +213,15 @@ async def _call_openai(
             f"OpenAI transient error {response.status_code}",
             status_code=response.status_code,
             retryable=True,
+            model=model_name(),
         )
     if response.status_code >= 400:
-        raise LLMError(
-            f"OpenAI error {response.status_code}: {response.text[:300]}", status_code=response.status_code
-        )
+        raise LLMError(f"OpenAI error {response.status_code}", status_code=response.status_code, model=model_name())
     data = response.json()
     try:
         return data["choices"][0]["message"]["content"] or ""
     except (KeyError, IndexError, TypeError) as exc:
-        raise LLMError("OpenAI returned an unexpected payload") from exc
+        raise LLMError("OpenAI returned an unexpected payload", retryable=True, model=model_name()) from exc
 
 
 async def complete_json(
@@ -200,10 +232,12 @@ async def complete_json(
     schema_hint: str | None = None,
     mock_payload: dict[str, Any] | None = None,
 ) -> LLMResult:
-    """Return a JSON object from the configured model.
+    """Return a JSON object from the failover chain.
 
-    `mock_payload` is returned verbatim in mock mode so callers can stay
-    deterministic (this is what the dev simulator and tests exercise).
+    Walks the model chain in order: the first model that succeeds serves the
+    request; failing models are tripped open (circuit breaker) and skipped
+    until their cooldown elapses. `mock_payload` is returned verbatim in
+    mock mode so callers can stay deterministic (dev/test convenience only).
     """
     started = time.perf_counter()
     system = system_prompt
@@ -225,56 +259,93 @@ async def complete_json(
     if provider() == "openai" and not settings.openai_api_key:
         raise LLMError("OPENAI_API_KEY is not configured; refusing to fall back to mock AI")
 
-    attempts = max(1, int(settings.ai_max_retries))
-    timeout = httpx.Timeout(settings.ai_timeout_seconds, connect=10.0)
+    chain = model_failover.get_chain()
+    timeout = httpx.Timeout(settings.ai_model_timeout_seconds, connect=10.0)
+    attempted: list[str] = []
+    failed: dict[str, int | None] = {}
     last_error: LLMError | None = None
 
     async with httpx.AsyncClient(timeout=timeout) as client:
-        for attempt in range(1, attempts + 1):
+        for model in chain.available_models():
+            attempted.append(model.name)
+            model_started = time.perf_counter()
             try:
-                if provider() == "openai":
-                    text = await _call_openai(
-                        client, system_prompt=system, user_prompt=user_prompt, images=images
-                    )
-                else:
-                    text = await _call_gemini(
-                        client, system_prompt=system, user_prompt=user_prompt, images=images
-                    )
+                text = await _call_gemini(
+                    client,
+                    model=model.name,
+                    system_prompt=system,
+                    user_prompt=user_prompt,
+                    images=images,
+                )
                 payload = extract_json(text)
-                return LLMResult(
-                    text=text,
-                    model=model_name(),
-                    used_mock=False,
-                    latency_ms=int((time.perf_counter() - started) * 1000),
-                    payload=payload,
-                )
             except (httpx.TimeoutException, httpx.TransportError) as exc:
-                last_error = LLMError(f"Model request failed: {exc}", retryable=True)
-            except LLMError as exc:
-                last_error = exc
-                if not exc.retryable:
-                    raise
-            if attempt < attempts:
-                backoff = min(2**attempt * 0.5, 8.0) + random.uniform(0, 0.35)
+                latency = int((time.perf_counter() - model_started) * 1000)
+                last_error = LLMError(f"Model request failed: {type(exc).__name__}", retryable=True, model=model.name)
+                failed[model.name] = None
+                chain.mark_failure(model, status_code=None, error=str(last_error))
                 logger.warning(
-                    "llm_retry attempt=%s/%s provider=%s wait=%.2fs",
-                    attempt,
-                    attempts,
-                    provider(),
-                    backoff,
+                    "ai_model_attempt model=%s event=timeout_or_transport latency_ms=%s",
+                    model.name,
+                    latency,
                 )
-                await asyncio.sleep(backoff)
+                await _failover_backoff(len(attempted))
+                continue
+            except LLMError as exc:
+                latency = int((time.perf_counter() - model_started) * 1000)
+                last_error = exc
+                failed[model.name] = exc.status_code
+                chain.mark_failure(model, status_code=exc.status_code, error=str(exc))
+                logger.warning(
+                    "ai_model_attempt model=%s event=failed status_code=%s latency_ms=%s",
+                    model.name,
+                    exc.status_code,
+                    latency,
+                )
+                if not exc.retryable:
+                    # Non-transient failure (e.g. bad request): still give the
+                    # next model a chance, but the breaker stays closed.
+                    await _failover_backoff(len(attempted))
+                continue
 
-    raise LLMError(f"Model failed after {attempts} attempts: {last_error}")
+            latency_ms = int((time.perf_counter() - model_started) * 1000)
+            chain.mark_success(model, latency_ms=latency_ms)
+            model_failover.log_request(
+                attempted=attempted, failed=failed, succeeded=model.name, total_latency_ms=int((time.perf_counter() - started) * 1000)
+            )
+            return LLMResult(
+                text=text,
+                model=model.name,
+                used_mock=False,
+                latency_ms=int((time.perf_counter() - started) * 1000),
+                payload=payload,
+            )
+
+    model_failover.log_request(
+        attempted=attempted, failed=failed, succeeded=None, total_latency_ms=int((time.perf_counter() - started) * 1000)
+    )
+    raise LLMError(
+        "All AI models are temporarily unavailable — please try again in a moment.",
+        status_code=last_error.status_code if last_error else None,
+        retryable=True,
+    )
+
+
+async def _failover_backoff(attempt: int) -> None:
+    """Short exponential backoff between chain steps for temporary errors."""
+    backoff = min(2.0 ** min(attempt, 4) * 0.15, 1.0) + random.uniform(0, 0.1)
+    await asyncio.sleep(backoff)
 
 
 async def health_check() -> dict[str, Any]:
-    """Lightweight provider status for `/api/v1/meta` style bootstrapping."""
+    """Lightweight provider + failover-chain status for monitoring endpoints."""
+    chain = model_failover.get_chain()
     return {
         "provider": provider(),
         "model": model_name(),
         "mock": is_mock_mode(),
         "configured": bool(settings.gemini_api_key if provider() == "gemini" else settings.openai_api_key),
+        "chain": [m.name for m in chain.models],
+        "chain_status": chain.status(),
     }
 
 
@@ -283,13 +354,19 @@ async def stream_text(
     system_prompt: str,
     user_prompt: str,
     mock_response: str | None = None,
+    on_model: Callable[[str], None] | None = None,
 ) -> AsyncIterator[str]:
-    """Stream plain-text completions from the configured model.
+    """Stream plain-text completions, failing over between models.
 
-    Used by the AI assistant chat endpoint. Gemini streams via
-    `streamGenerateContent?alt=sse`; in mock mode the (deterministic)
-    `mock_response` is chunked so the UI can exercise the full streaming
-    animation with zero network calls.
+    Each chain step is a full `streamGenerateContent` attempt with the
+    short per-model timeout. A model that errors **before** any token is
+    emitted is tripped and the next model takes over automatically. If a
+    stream breaks after tokens were already delivered, the request fails
+    with a sanitized error (a partial-then-restarted stream would corrupt
+    the conversation for the client).
+
+    In mock mode the (deterministic) `mock_response` is chunked so the UI
+    can exercise the full streaming animation with zero network calls.
     """
     if is_mock_mode():
         text = mock_response or "I'm running in mock mode right now — connect a real AI provider to enable live responses."
@@ -303,53 +380,129 @@ async def stream_text(
     if provider() == "openai" and not settings.openai_api_key:
         raise LLMError("OPENAI_API_KEY is not configured; refusing to fall back to mock AI")
 
-    timeout = httpx.Timeout(settings.ai_timeout_seconds, connect=10.0)
+    chain = model_failover.get_chain()
+    timeout = httpx.Timeout(settings.ai_model_timeout_seconds, connect=10.0)
+    attempted: list[str] = []
+    failed: dict[str, int | None] = {}
+    overall_started = time.perf_counter()
+    served = False  # True once any token has been delivered for this request
+
     async with httpx.AsyncClient(timeout=timeout) as client:
-        if provider() == "openai":
-            payload = _openai_payload(system_prompt=system_prompt, user_prompt=user_prompt, images=None)
-            async with client.stream(
-                "POST", f"{OPENAI_BASE}/chat/completions", json=payload
-            ) as response:
-                if response.status_code >= 400:
-                    body = await response.aread()
-                    raise LLMError(f"OpenAI error {response.status_code}: {body[:300]!r}")
-                async for line in response.aiter_lines():
-                    if not line or not line.startswith("data: "):
-                        continue
-                    data = line[len("data: "):]
-                    if data == "[DONE]":
-                        return
-                    try:
-                        chunk = json.loads(data)
-                        delta = chunk["choices"][0].get("delta", {}).get("content") or ""
-                    except (KeyError, IndexError, TypeError, ValueError):
-                        continue
-                    if delta:
-                        yield delta
+        for model in chain.available_models():
+            attempted.append(model.name)
+            model_started = time.perf_counter()
+            notified = False
+            try:
+                async for delta in _stream_one(
+                    client,
+                    model=model.name,
+                    system_prompt=system_prompt,
+                    user_prompt=user_prompt,
+                ):
+                    if on_model is not None and not notified:
+                        on_model(model.name)
+                        notified = True
+                    served = True
+                    yield delta
+            except (httpx.TimeoutException, httpx.TransportError, LLMError) as exc:
+                status_code = getattr(exc, "status_code", None)
+                if served:
+                    # Tokens were already delivered to the client — restarting
+                    # on another model would corrupt the conversation.
+                    model_failover.log_request(
+                        attempted=attempted,
+                        failed=failed,
+                        succeeded=None,
+                        total_latency_ms=int((time.perf_counter() - overall_started) * 1000),
+                    )
+                    raise LLMError(
+                        "The AI response was interrupted — please send your message again.",
+                        retryable=True,
+                    ) from None
+                failed[model.name] = status_code
+                chain.mark_failure(
+                    model,
+                    status_code=status_code,
+                    error=getattr(exc, "message", type(exc).__name__),
+                )
+                logger.warning(
+                    "ai_model_stream_attempt model=%s event=failed status_code=%s latency_ms=%s",
+                    model.name,
+                    status_code,
+                    int((time.perf_counter() - model_started) * 1000),
+                )
+                if isinstance(exc, LLMError) and not exc.retryable:
+                    # Hard client error (not transient): fail fast — no other
+                    # model in the chain will help with the same request.
+                    model_failover.log_request(
+                        attempted=attempted,
+                        failed=failed,
+                        succeeded=None,
+                        total_latency_ms=int((time.perf_counter() - overall_started) * 1000),
+                    )
+                    raise LLMError(
+                        "The AI request could not be completed — please try again in a moment.",
+                        status_code=exc.status_code,
+                        retryable=False,
+                    ) from None
+                await _failover_backoff(len(attempted))
+                continue
+
+            latency_ms = int((time.perf_counter() - model_started) * 1000)
+            chain.mark_success(model, latency_ms=latency_ms)
+            model_failover.log_request(
+                attempted=attempted,
+                failed=failed,
+                succeeded=model.name,
+                total_latency_ms=int((time.perf_counter() - overall_started) * 1000),
+            )
             return
 
-        payload = _gemini_payload(system_prompt=system_prompt, user_prompt=user_prompt, images=None)
-        payload.pop("generationConfig", None)
-        async with client.stream(
-            "POST",
-            f"{GEMINI_BASE}/{model_name()}:streamGenerateContent",
-            params={"key": settings.gemini_api_key, "alt": "sse"},
-            json=payload,
-        ) as response:
-            if response.status_code >= 400:
-                body = await response.aread()
-                raise LLMError(f"Gemini error {response.status_code}: {body[:300]!r}")
-            async for line in response.aiter_lines():
-                if not line or not line.startswith("data: "):
-                    continue
-                try:
-                    chunk = json.loads(line[len("data: "):])
-                except ValueError:
-                    continue
-                parts = (chunk.get("candidates") or [{}])[0].get("content", {}).get("parts", [])
-                text = "".join(part.get("text", "") for part in parts)
-                if text:
-                    yield text
+    model_failover.log_request(
+        attempted=attempted,
+        failed=failed,
+        succeeded=None,
+        total_latency_ms=int((time.perf_counter() - overall_started) * 1000),
+    )
+    raise LLMError(
+        "The AI service is temporarily unavailable — please try again in a moment.",
+        retryable=True,
+    )
+
+
+async def _stream_one(
+    client: httpx.AsyncClient, *, model: str, system_prompt: str, user_prompt: str
+) -> AsyncIterator[str]:
+    """Single streaming attempt against one model (Gemini SSE)."""
+    payload = _gemini_payload(system_prompt=system_prompt, user_prompt=user_prompt, images=None)
+    payload.pop("generationConfig", None)
+    async with client.stream(
+        "POST",
+        f"{_gemini_base()}/{model}:streamGenerateContent",
+        params={"key": settings.gemini_api_key, "alt": "sse"},
+        json=payload,
+    ) as response:
+        if response.status_code >= 400:
+            # Drain the body so the connection is released, but never log
+            # or surface raw Gemini error text to users.
+            await response.aread()
+            raise LLMError(
+                f"Gemini stream error {response.status_code}",
+                status_code=response.status_code,
+                retryable=response.status_code in _RETRYABLE_STATUS,
+                model=model,
+            )
+        async for line in response.aiter_lines():
+            if not line or not line.startswith("data: "):
+                continue
+            try:
+                chunk = json.loads(line[len("data: "):])
+            except ValueError:
+                continue
+            parts = (chunk.get("candidates") or [{}])[0].get("content", {}).get("parts", [])
+            text = "".join(part.get("text", "") for part in parts)
+            if text:
+                yield text
 
 
 __all__ = [

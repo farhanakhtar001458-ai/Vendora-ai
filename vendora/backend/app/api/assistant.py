@@ -152,17 +152,33 @@ async def chat(
             "answer generally about sourcing strategy."
         )
 
+    served_model: str | None = None
+
     async def event_stream():
+        nonlocal served_model
+
+        def _note_model(model: str) -> None:
+            nonlocal served_model
+            if served_model is None:
+                served_model = model
+
         try:
             async for delta in llm_client.stream_text(
                 system_prompt=_SYSTEM_PROMPT,
                 user_prompt=user_prompt,
+                on_model=_note_model,
             ):
                 yield f"data: {json.dumps({'delta': delta})}\n\n"
-            yield f"data: {json.dumps({'done': True, 'matched_vendors': len(vendor_context)})}\n\n"
+            payload: dict[str, object] = {"done": True, "matched_vendors": len(vendor_context)}
+            if served_model:
+                payload["model"] = served_model
+            yield f"data: {json.dumps(payload)}\n\n"
         except llm_client.LLMError as exc:
             logger.warning("assistant_stream_failed: %s", exc)
-            yield f"data: {json.dumps({'error': str(exc), 'done': True})}\n\n"
+            payload: dict[str, object] = {"error": str(exc), "done": True}
+            if served_model:
+                payload["model"] = served_model
+            yield f"data: {json.dumps(payload)}\n\n"
 
     return StreamingResponse(event_stream(), media_type="text/event-stream")
 
