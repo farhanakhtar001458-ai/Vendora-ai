@@ -63,10 +63,21 @@ class Settings(BaseSettings):
 
     # --- AI --------------------------------------------------------------
     ai_provider: str = "gemini"
-    ai_model: str = "gemini-2.0-flash"
+    ai_model: str = "gemini-3.8-flash"
+    # Ordered failover chain: primary first, then fallbacks. Every ID must
+    # be a currently-supported Gemini model (validated at load time).
+    ai_model_chain: str = "gemini-3.8-flash,gemini-3.6-flash,gemini-3.5-flash-lite,gemini-3.1-flash-lite"
     gemini_api_key: str = ""
     openai_api_key: str = ""
+    # Gemini API base (override only for testing against a stub endpoint).
+    gemini_base_url: str = "https://generativelanguage.googleapis.com/v1beta/models"
+    # Short per-model request timeout so a stalled model fails over fast.
+    ai_model_timeout_seconds: float = 20.0
+    # Overall request budget across the whole chain (hard ceiling).
     ai_timeout_seconds: float = 45.0
+    # Circuit-breaker cooldown: a failed model is skipped for this many
+    # seconds before it is retried again (automatic recovery, no manual reset).
+    ai_model_cooldown_seconds: float = 30.0
     ai_max_retries: int = 3
 
     # --- Email -----------------------------------------------------------

@@ -72,6 +72,28 @@ async def ready(response: Response) -> ReadyResponse:
     return ReadyResponse(status="ready", database="ok", redis=redis_state)
 
 
+@router.get("/api/v1/ai/models", tags=["health"])
+async def ai_models() -> dict[str, Any]:
+    """Failover-chain monitoring snapshot.
+
+    Model names and circuit-breaker state only — never API keys or request
+    payloads. Safe to expose for ops visibility.
+    """
+    from app.ai import llm_client, model_failover
+
+    chain = model_failover.get_chain()
+    return {
+        "ok": True,
+        "provider": llm_client.provider(),
+        "primary": llm_client.model_name(),
+        "chain": [m.name for m in chain.models],
+        "models": chain.status(),
+        "timeout_seconds": settings.ai_model_timeout_seconds,
+        "cooldown_seconds": settings.ai_model_cooldown_seconds,
+        "mock": llm_client.is_mock_mode(),
+    }
+
+
 @router.get("/api/v1/meta", response_model=MetaResponse)
 async def meta() -> MetaResponse:
     email_state = await email_client.verify_provider()
