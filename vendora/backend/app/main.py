@@ -22,6 +22,7 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from app.config import settings
 from app.db import dispose_engine
+from app.middleware.body_limit import BodyLimitMiddleware
 from app.middleware.rate_limit import RateLimitMiddleware
 from app.middleware.request_context import RequestContextMiddleware
 from app.middleware.security import build_cors_kwargs, security_headers
@@ -129,6 +130,15 @@ async def lifespan(app: FastAPI):  # noqa: ANN201, ARG001
 
 
 def create_app() -> FastAPI:
+    # Interactive docs and the OpenAPI schema are development conveniences:
+    # they are hidden in production so the API surface is not advertised.
+    # The kwargs must be passed explicitly (None disables) — omitting them
+    # would fall back to FastAPI's defaults.
+    docs_kwargs = (
+        {"docs_url": None, "redoc_url": None, "openapi_url": None}
+        if settings.is_production
+        else {"docs_url": "/docs", "redoc_url": "/redoc", "openapi_url": "/openapi.json"}
+    )
     app = FastAPI(
         title=settings.api_title,
         version=settings.api_version,
@@ -137,12 +147,10 @@ def create_app() -> FastAPI:
             "Multi-tenant organizations, AI quote parsing, landed-cost comparison, "
             "negotiation drafting and GST-compliant purchase orders."
         ),
-        docs_url="/docs",
-        redoc_url="/redoc",
-        openapi_url="/openapi.json",
         lifespan=lifespan,
         contact={"name": "Vendora", "url": "https://github.com/farhanakhtar001458-ai/Vendora-ai"},
         license_info={"name": "MIT"},
+        **docs_kwargs,
     )
 
     _install_error_handlers(app)
@@ -153,6 +161,9 @@ def create_app() -> FastAPI:
             f"{settings.cors_origin_list}"
         )
 
+    # Innermost first: body limit sits below the rate limiter so rejected
+    # oversized requests still count against the attacker's budget.
+    app.add_middleware(BodyLimitMiddleware)
     app.add_middleware(RateLimitMiddleware)
     app.add_middleware(RequestContextMiddleware)
     app.add_middleware(CORSMiddleware, **build_cors_kwargs())
@@ -203,13 +214,15 @@ def create_app() -> FastAPI:
 
     @app.get("/", include_in_schema=False)
     async def root() -> dict[str, Any]:
-        return {
+        response: dict[str, Any] = {
             "name": settings.app_name,
             "version": settings.api_version,
-            "docs": "/docs",
             "health": "/health",
             "api": API,
         }
+        if not settings.is_production:
+            response["docs"] = "/docs"
+        return response
 
     logger.info("vendora_routes=%d", len(app.routes))
     return app

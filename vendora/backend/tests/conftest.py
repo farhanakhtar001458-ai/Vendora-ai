@@ -41,6 +41,7 @@ os.environ.update(
         "LOCAL_STORAGE_DIR": str(_TEST_TMP_DIR / "storage"),
         "JWT_SECRET": "test-only-secret-not-used-in-production-0123456789",
         "RATE_LIMIT_PER_MINUTE": "10000",
+        "AUTH_RATE_LIMIT_PER_MINUTE": "10000",
         "INBOUND_EMAIL_SECRET": "test-inbound-secret",
         "WHATSAPP_WEBHOOK_SECRET": "test-whatsapp-secret",
         "PW_HASH": "bcrypt",

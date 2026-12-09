@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { Sidebar } from '@/components/layout/Sidebar';
 import { ToastProvider } from '@/components/ui/Toaster';
-import { getAccessToken } from '@/lib/api';
+import { cachedUser } from '@/lib/api';
 import { useSession } from '@/lib/useSession';
 
 export default function AppLayout({ children }: { children: React.ReactNode }) {
@@ -12,10 +12,12 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
   const { user, org, ready, signOut } = useSession({ requireAuth: true });
   const [mobileOpen, setMobileOpen] = useState(false);
 
-  // Block the brief flash of app chrome for visitors with no token at all.
+  // Block the brief flash of app chrome for visitors with no session at all.
+  // Tokens live in HttpOnly cookies (invisible to JS), so the cached profile
+  // is only a hint — the authoritative check is /auth/me in useSession.
   useEffect(() => {
     if (typeof window === 'undefined') return;
-    if (!getAccessToken()) {
+    if (!cachedUser()) {
       const target = `${window.location.pathname}${window.location.search}`;
       router.replace(`/login?next=${encodeURIComponent(target)}`);
     }

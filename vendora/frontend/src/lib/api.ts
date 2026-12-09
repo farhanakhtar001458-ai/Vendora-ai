@@ -2,9 +2,13 @@
  * Vendora API client — the single HTTP boundary for the whole frontend.
  *
  * Rules (see docs/api_contract.md §4):
- *  - Tokens live in localStorage (`vendora.access_token` / `vendora.refresh_token`).
- *  - Every request attaches `Authorization: Bearer`.
+ *  - Tokens live in HttpOnly cookies set by the backend (`vendora_access_token`
+ *    / `vendora_refresh_token`) — never in localStorage, so an XSS payload
+ *    cannot steal them. The browser attaches them automatically.
+ *  - Every request is sent same-origin with `credentials: 'same-origin'`.
  *  - A single 401 triggers one refresh + replay; a second 401 clears the session.
+ *  - Only non-sensitive display data (user / org profile) is cached in
+ *    localStorage for instant hydration; it is re-verified against /auth/me.
  *  - Errors are normalised to `ApiError` (code/detail/fields) for UI rendering.
  *  - All URLs are relative (`/api/v1/...`). `next.config.mjs` rewrites `/api/*`
  *    to the FastAPI backend, so the browser never needs to know the backend host.
@@ -31,8 +35,8 @@ import type {
   Vendor,
 } from '@/types/api';
 
-export const ACCESS_TOKEN_KEY = 'vendora.access_token';
-export const REFRESH_TOKEN_KEY = 'vendora.refresh_token';
+export const SESSION_USER_KEY = 'vendora.user';
+export const SESSION_ORG_KEY = 'vendora.org';
 
 const RAW_API_BASE = (process.env.NEXT_PUBLIC_API_URL ?? '').replace(/\/$/, '');
 const API_BASE = /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/i.test(RAW_API_BASE) ? '' : RAW_API_BASE;
@@ -44,39 +48,32 @@ export function backendBase(): string {
 }
 
 /* -------------------------------------------------------------------------- */
-/* Token + session storage                                                    */
+/* Session display cache (non-sensitive)                                      */
 /* -------------------------------------------------------------------------- */
 
-export function getAccessToken(): string | null {
-  if (typeof window === 'undefined') return null;
-  return window.localStorage.getItem(ACCESS_TOKEN_KEY);
-}
-
-export function getRefreshToken(): string | null {
-  if (typeof window === 'undefined') return null;
-  return window.localStorage.getItem(REFRESH_TOKEN_KEY);
-}
+/**
+ * Auth tokens are intentionally NOT stored here — the backend issues them as
+ * HttpOnly cookies, which the browser attaches automatically. Only the
+ * user/org profile is cached for instant hydration, and it is re-verified
+ * against `/auth/me` on every session check.
+ */
 
 export function storeSession(session: AuthSession): void {
   if (typeof window === 'undefined') return;
-  window.localStorage.setItem(ACCESS_TOKEN_KEY, session.access_token);
-  window.localStorage.setItem(REFRESH_TOKEN_KEY, session.refresh_token);
-  window.localStorage.setItem('vendora.user', JSON.stringify(session.user));
-  window.localStorage.setItem('vendora.org', JSON.stringify(session.organization));
+  window.localStorage.setItem(SESSION_USER_KEY, JSON.stringify(session.user));
+  window.localStorage.setItem(SESSION_ORG_KEY, JSON.stringify(session.organization));
   window.dispatchEvent(new Event('vendora:session'));
 }
 
 export function clearSession(): void {
   if (typeof window === 'undefined') return;
-  [ACCESS_TOKEN_KEY, REFRESH_TOKEN_KEY, 'vendora.user', 'vendora.org'].forEach((k) =>
-    window.localStorage.removeItem(k),
-  );
+  [SESSION_USER_KEY, SESSION_ORG_KEY].forEach((k) => window.localStorage.removeItem(k));
   window.dispatchEvent(new Event('vendora:session'));
 }
 
 export function cachedUser(): User | null {
   if (typeof window === 'undefined') return null;
-  const raw = window.localStorage.getItem('vendora.user');
+  const raw = window.localStorage.getItem(SESSION_USER_KEY);
   if (!raw) return null;
   try {
     return JSON.parse(raw) as User;
@@ -87,7 +84,7 @@ export function cachedUser(): User | null {
 
 export function cachedOrg(): Organization | null {
   if (typeof window === 'undefined') return null;
-  const raw = window.localStorage.getItem('vendora.org');
+  const raw = window.localStorage.getItem(SESSION_ORG_KEY);
   if (!raw) return null;
   try {
     return JSON.parse(raw) as Organization;
@@ -173,15 +170,16 @@ let refreshInFlight: Promise<boolean> | null = null;
 
 async function refreshSession(): Promise<boolean> {
   if (refreshInFlight) return refreshInFlight;
-  const refreshToken = getRefreshToken();
-  if (!refreshToken) return false;
 
   refreshInFlight = (async () => {
     try {
+      // The refresh token rides in the HttpOnly `vendora_refresh_token`
+      // cookie; the request body stays empty.
       const res = await fetch(buildUrl('/auth/refresh'), {
         method: 'POST',
+        credentials: 'same-origin',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ refresh_token: refreshToken }),
+        body: JSON.stringify({}),
       });
       if (!res.ok) {
         clearSession();
@@ -203,12 +201,11 @@ async function refreshSession(): Promise<boolean> {
 
 export async function request<T>(path: string, options: RequestOptions = {}): Promise<T> {
   const { method = 'GET', body, formData, query, auth = true, signal, retryOnAuthError = true } = options;
+  // `auth` is kept for API compatibility: the session cookie is attached
+  // automatically by the browser for same-origin requests, so there is no
+  // Authorization header to build.
+  void auth;
   const headers: Record<string, string> = { Accept: 'application/json' };
-
-  if (auth) {
-    const token = getAccessToken();
-    if (token) headers.Authorization = `Bearer ${token}`;
-  }
 
   let payload: BodyInit | undefined;
   if (formData) {
@@ -224,6 +221,7 @@ export async function request<T>(path: string, options: RequestOptions = {}): Pr
     body: payload,
     signal,
     cache: 'no-store',
+    credentials: 'same-origin',
   });
 
   if (res.status === 401 && auth && retryOnAuthError) {
@@ -243,10 +241,9 @@ export async function request<T>(path: string, options: RequestOptions = {}): Pr
 
 /** Fetch a binary/file response (exports, PDFs) and return a Blob. */
 export async function requestBlob(path: string, query?: RequestOptions['query']): Promise<Blob> {
-  const token = getAccessToken();
   const res = await fetch(buildUrl(path, query), {
-    headers: token ? { Authorization: `Bearer ${token}` } : {},
     cache: 'no-store',
+    credentials: 'same-origin',
   });
   if (res.status === 401 && (await refreshSession())) return requestBlob(path, query);
   if (!res.ok) throw await parseError(res);

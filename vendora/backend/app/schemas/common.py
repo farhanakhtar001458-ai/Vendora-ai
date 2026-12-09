@@ -63,10 +63,12 @@ class HealthResponse(BaseModel):
     status: str = "ok"
     app: str
     version: str
-    env: str
-    mock_ai: bool
-    mock_external: bool
-    storage_backend: str
+    # Runtime configuration details are only exposed in development; in
+    # production they are omitted so the endpoint reveals nothing.
+    env: str | None = None
+    mock_ai: bool | None = None
+    mock_external: bool | None = None
+    storage_backend: str | None = None
     timestamp: datetime
 
 

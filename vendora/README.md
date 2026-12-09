@@ -288,6 +288,31 @@ POST   /api/v1/dev/simulate-vendor-reply   (development only, 404 in production)
   the frontend maps `code` to actionable messages (`APPROVAL_ROLE_REQUIRED`,
   `CONFIRMATION_REQUIRED`, `RFQ_CLOSED`, …).
 
+## Security
+
+The stack is hardened for production by default, and `ENV=production` is enforced:
+
+* **Auth & tokens** — bcrypt (12 rounds) or Argon2id password hashing, JWT access/refresh
+  tokens with issuer/audience/expiry/JTI, and HttpOnly + Secure + SameSite=Lax cookies.
+  Tokens never touch localStorage, so an XSS payload cannot exfiltrate them. Legacy hashes
+  are transparently upgraded on the next successful login.
+* **Rate limiting** — global per-IP limit (`RATE_LIMIT_PER_MINUTE`), a stricter auth-endpoint
+  bucket (`AUTH_RATE_LIMIT_PER_MINUTE`, default 15/min on login/register/refresh), plus a
+  hard request-body cap (`MAX_BODY_MB`) and upload cap (`MAX_UPLOAD_MB`) to blunt DoS.
+* **Input & file safety** — Pydantic validation on every payload, magic-byte file sniffing
+  with a strict MIME/extension allowlist, tenant-namespaced storage keys, path-traversal
+  protection on read/write, and HMAC-signed, time-limited download URLs.
+* **Tenant isolation** — every query is scoped to the caller's `org_id`; admin/team routes
+  are role-gated (`require_roles`), and PO approval enforces the approver role and the
+  org's approval threshold.
+* **Hardening headers** — CSP, HSTS, `X-Frame-Options: DENY`, `X-Content-Type-Options`,
+  `Referrer-Policy`, `Permissions-Policy` and `Cross-Origin-Opener-Policy` on both the API
+  and the web app; CORS is locked to the single production origin (wildcard refuses to boot).
+* **Surface reduction** — `/docs`, `/redoc`, `/openapi.json` and the dev simulator are
+  auto-disabled in production; `/health` and `/meta` stop disclosing runtime configuration.
+* **Production boot guard** — the API refuses to start in production with placeholder JWT
+  secrets, wildcard CORS, mock integrations, local storage or dev webhook secrets.
+
 ## Licence
 
 MIT.
