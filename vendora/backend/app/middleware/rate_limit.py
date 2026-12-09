@@ -28,6 +28,10 @@ _EXEMPT_SUFFIXES = (
     "/favicon.ico",
 )
 
+# Auth endpoints get their own, much stricter bucket: brute-forcing
+# login/register/refresh from one IP is the classic account-takeover path.
+_AUTH_LIMITED_PATHS = {"/auth/login", "/auth/register", "/auth/refresh"}
+
 
 class _MemoryWindow:
     """In-process fixed window used when Redis is not reachable."""
@@ -109,9 +113,23 @@ class RateLimitMiddleware(BaseHTTPMiddleware):
         if any(path.endswith(suffix) for suffix in _EXEMPT_SUFFIXES) or request.method == "OPTIONS":
             return await call_next(request)
 
-        key = f"vendora:rl:{_client_key(request)}:{int(time.time()) // self.window}"
+        # Normalise the path so a trailing slash or API prefix never escapes
+        # the auth bucket (paths are matched on the suffix after the API prefix).
+        normalised = path
+        for prefix in ("/api/v1", "/api"):
+            if normalised.startswith(prefix):
+                normalised = normalised[len(prefix):]
+                break
+        if normalised in _AUTH_LIMITED_PATHS:
+            scope = "auth"
+            limit = settings.auth_rate_limit_per_minute
+        else:
+            scope = "api"
+            limit = self.limit
+
+        key = f"vendora:rl:{scope}:{_client_key(request)}:{int(time.time()) // self.window}"
         count = await _increment(key, self.window)
-        if count > self.limit:
+        if count > limit:
             retry_after = self.window - (int(time.time()) % self.window)
             body = {
                 "detail": "Too many requests. Please retry shortly.",
@@ -125,8 +143,8 @@ class RateLimitMiddleware(BaseHTTPMiddleware):
             )
 
         response = await call_next(request)
-        response.headers["X-RateLimit-Limit"] = str(self.limit)
-        response.headers["X-RateLimit-Remaining"] = str(max(self.limit - count, 0))
+        response.headers["X-RateLimit-Limit"] = str(limit)
+        response.headers["X-RateLimit-Remaining"] = str(max(limit - count, 0))
         return response
 
 

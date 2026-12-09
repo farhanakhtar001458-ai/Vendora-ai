@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+from typing import Any
 
 from fastapi import APIRouter, Response, status
 from sqlalchemy import text
@@ -20,16 +21,20 @@ router = APIRouter(tags=["health"])
 
 @router.get("/health", response_model=HealthResponse)
 async def health() -> HealthResponse:
-    return HealthResponse(
-        status="ok",
-        app=settings.app_name,
-        version=settings.api_version,
-        env=settings.env,
-        mock_ai=settings.mock_ai,
-        mock_external=settings.mock_external,
-        storage_backend=settings.storage_backend,
-        timestamp=utcnow(),
-    )
+    payload = {
+        "status": "ok",
+        "app": settings.app_name,
+        "version": settings.api_version,
+        "timestamp": utcnow(),
+    }
+    if not settings.is_production:
+        payload.update(
+            env=settings.env,
+            mock_ai=settings.mock_ai,
+            mock_external=settings.mock_external,
+            storage_backend=settings.storage_backend,
+        )
+    return HealthResponse(**payload)
 
 
 async def _check_database() -> tuple[bool, str | None]:
@@ -70,21 +75,27 @@ async def ready(response: Response) -> ReadyResponse:
 @router.get("/api/v1/meta", response_model=MetaResponse)
 async def meta() -> MetaResponse:
     email_state = await email_client.verify_provider()
+    # Development-only flags are hidden from the public meta payload in
+    # production so the response does not disclose the deployment shape.
+    features: dict[str, Any] = {
+        "max_upload_mb": settings.max_upload_mb,
+        "approval_workflow": True,
+        "negotiation_tones": ["ENGLISH", "HINGLISH"],
+        "email_provider": email_state.get("provider", "none"),
+    }
+    if not settings.is_production:
+        features.update(
+            mock_ai=settings.mock_ai,
+            mock_external=settings.mock_external,
+            storage_backend=settings.storage_backend,
+            dev_simulator=True,
+        )
     return MetaResponse(
         name=settings.app_name,
         version=settings.api_version,
         api_version="v1",
         currency_default=settings.default_currency,
-        features={
-            "mock_ai": settings.mock_ai,
-            "mock_external": settings.mock_external,
-            "storage_backend": settings.storage_backend,
-            "dev_simulator": not settings.is_production,
-            "max_upload_mb": settings.max_upload_mb,
-            "approval_workflow": True,
-            "negotiation_tones": ["ENGLISH", "HINGLISH"],
-            "email_provider": email_state.get("provider", "none"),
-        },
+        features=features,
     )
 
 

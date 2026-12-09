@@ -2,25 +2,74 @@
 @tailwind components;
 @tailwind utilities;
 
-/* Vendora design tokens (mirrors tailwind.config.ts) */
+/* ==========================================================================
+   Vendora design tokens — premium AI marketplace
+   Light + dark driven by CSS variables; `dark` class on <html> flips them.
+   Values are RGB triples so Tailwind alpha utilities (bg-brand/10) work.
+   ========================================================================== */
 :root {
-  --vnd-canvas: #f8fafc;
-  --vnd-surface: #ffffff;
-  --vnd-border: #e2e8f0;
-  --vnd-ink: #0f172a;
-  --vnd-ink-secondary: #475569;
-  --vnd-ink-muted: #94a3b8;
-  --vnd-brand: #0f172a;
-  --vnd-accent: #2563eb;
-  --vnd-success: #059669;
-  --vnd-success-bg: #ecfdf5;
-  --vnd-warning: #d97706;
-  --vnd-warning-bg: #fffbeb;
-  --vnd-danger: #dc2626;
-  --vnd-danger-bg: #fef2f2;
-  --vnd-radius-card: 12px;
-  --vnd-radius-control: 8px;
-  --vnd-sidebar-width: 240px;
+  --c-canvas: 246 247 249;
+  --c-surface: 255 255 255;
+  --c-surface-2: 241 243 247;
+  --c-surface-3: 233 236 242;
+  --c-border: 226 232 240;
+  --c-ink: 11 17 26;
+  --c-ink-secondary: 100 116 139;
+  --c-ink-muted: 148 163 184;
+
+  --c-brand: 99 102 241;
+  --c-brand-hover: 79 70 229;
+  --c-brand-soft: 238 240 255;
+  --c-accent: 6 182 212;
+  --c-accent-hover: 8 145 178;
+  --c-accent-soft: 224 247 250;
+
+  --c-success: 22 163 74;
+  --c-success-soft: 236 253 243;
+  --c-success-border: 163 230 181;
+  --c-warning: 217 119 6;
+  --c-warning-soft: 254 246 231;
+  --c-warning-border: 253 230 138;
+  --c-danger: 220 38 38;
+  --c-danger-soft: 254 242 242;
+  --c-danger-border: 254 202 202;
+
+  --c-ring: 99 102 241;
+  --vnd-radius-card: 16px;
+  --vnd-radius-control: 10px;
+  --vnd-sidebar-width: 256px;
+
+  color-scheme: light;
+}
+
+.dark {
+  --c-canvas: 11 15 25;
+  --c-surface: 21 29 46;
+  --c-surface-2: 17 24 39;
+  --c-surface-3: 27 36 54;
+  --c-border: 255 255 255;
+  --c-ink: 249 250 251;
+  --c-ink-secondary: 156 163 175;
+  --c-ink-muted: 107 114 128;
+
+  --c-brand: 129 140 248;
+  --c-brand-hover: 165 180 252;
+  --c-brand-soft: 99 102 241;
+  --c-accent: 34 211 238;
+  --c-accent-hover: 103 232 249;
+  --c-accent-soft: 6 182 212;
+
+  --c-success: 34 197 94;
+  --c-success-soft: 34 197 94;
+  --c-success-border: 34 197 94;
+  --c-warning: 245 158 11;
+  --c-warning-soft: 245 158 11;
+  --c-warning-border: 245 158 11;
+  --c-danger: 239 68 68;
+  --c-danger-soft: 239 68 68;
+  --c-danger-border: 239 68 68;
+
+  color-scheme: dark;
 }
 
 @layer base {
@@ -32,27 +81,38 @@
     font-size: 14px;
     line-height: 1.5;
     font-feature-settings: 'cv02', 'cv03', 'cv04', 'cv11';
+    background-image:
+      radial-gradient(60rem 40rem at 110% -10%, rgb(var(--c-brand) / 0.06), transparent 60%),
+      radial-gradient(50rem 36rem at -10% 0%, rgb(var(--c-accent) / 0.05), transparent 55%);
+    background-attachment: fixed;
   }
-  * {
-    @apply border-border;
+  .dark body {
+    background-image:
+      radial-gradient(60rem 40rem at 110% -10%, rgb(var(--c-brand) / 0.10), transparent 60%),
+      radial-gradient(50rem 36rem at -10% 0%, rgb(var(--c-accent) / 0.07), transparent 55%);
+  }
+  *,
+  ::before,
+  ::after {
+    border-color: rgb(var(--c-border) / 0.5);
   }
   ::selection {
-    background: #dbeafe;
-    color: #0f172a;
+    background: rgb(var(--c-brand) / 0.25);
+    color: rgb(var(--c-ink));
   }
   :focus-visible {
-    outline: 2px solid var(--vnd-accent);
+    outline: 2px solid rgb(var(--c-ring) / 0.7);
     outline-offset: 2px;
   }
-  /* Thin, unobtrusive scrollbars for data-dense surfaces */
   ::-webkit-scrollbar {
     width: 10px;
     height: 10px;
   }
   ::-webkit-scrollbar-thumb {
-    background: #cbd5e1;
+    background: rgb(var(--c-border) / 0.7);
     border-radius: 9999px;
-    border: 2px solid #fff;
+    border: 2px solid transparent;
+    background-clip: content-box;
   }
   ::-webkit-scrollbar-track {
     background: transparent;
@@ -64,11 +124,34 @@
   .vnd-card {
     @apply rounded-card border border-border bg-surface;
   }
+  .dark .vnd-card {
+    box-shadow: var(--tw-shadow, 0 1px 2px rgba(0, 0, 0, 0.3), 0 4px 16px -8px rgba(0, 0, 0, 0.4));
+  }
   .vnd-card-padded {
     @apply rounded-card border border-border bg-surface p-5;
   }
+  .vnd-card-hover {
+    @apply transition-all duration-200 hover:-translate-y-0.5 hover:border-border;
+  }
   .vnd-page {
-    @apply p-6 lg:p-6;
+    @apply p-5 sm:p-6;
+  }
+  .vnd-elevated {
+    @apply rounded-card border border-border bg-surface-2;
+  }
+
+  /* ---- Glassmorphism (subtle, spec-compliant) ------------------------ */
+  .vnd-glass {
+    background: rgb(var(--c-surface) / 0.72);
+    backdrop-filter: blur(14px) saturate(140%);
+    -webkit-backdrop-filter: blur(14px) saturate(140%);
+    border: 1px solid rgb(var(--c-border) / 0.5);
+  }
+  .vnd-glass-strong {
+    background: rgb(var(--c-surface) / 0.88);
+    backdrop-filter: blur(20px) saturate(150%);
+    -webkit-backdrop-filter: blur(20px) saturate(150%);
+    border: 1px solid rgb(var(--c-border) / 0.5);
   }
 
   /* ---- Typography ----------------------------------------------------- */
@@ -91,35 +174,44 @@
   /* ---- Controls ------------------------------------------------------- */
   .vnd-btn {
     @apply inline-flex h-9 items-center justify-center gap-2 rounded-control border border-transparent
-      px-3.5 text-[13px] font-medium transition-colors duration-150
+      px-3.5 text-[13px] font-medium transition-all duration-150
       disabled:cursor-not-allowed disabled:opacity-50;
   }
   .vnd-btn-primary {
-    @apply vnd-btn bg-brand text-white hover:bg-brand-hover;
+    @apply vnd-btn bg-brand text-white shadow-sm hover:bg-brand-hover hover:shadow-glow;
   }
   .vnd-btn-secondary {
-    @apply vnd-btn border-border bg-surface text-ink hover:bg-canvas;
+    @apply vnd-btn border-border bg-surface text-ink hover:bg-surface-2;
+  }
+  .dark .vnd-btn-secondary {
+    @apply hover:bg-surface-3;
   }
   .vnd-btn-ghost {
-    @apply vnd-btn text-ink-secondary hover:bg-canvas hover:text-ink;
+    @apply vnd-btn text-ink-secondary hover:bg-surface-2 hover:text-ink;
+  }
+  .dark .vnd-btn-ghost {
+    @apply hover:bg-surface-3;
   }
   .vnd-btn-danger {
-    @apply vnd-btn border-danger-border bg-danger-soft text-danger hover:bg-red-100;
+    @apply vnd-btn border-danger-border bg-danger-soft text-danger hover:bg-danger/15;
   }
   .vnd-input {
     @apply h-9 w-full rounded-control border border-border bg-surface px-3 text-[14px] text-ink
-      placeholder:text-ink-muted focus:border-accent focus:outline-none focus:ring-2
-      focus:ring-accent/15 disabled:bg-canvas disabled:text-ink-muted;
+      placeholder:text-ink-muted transition-colors
+      focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/20
+      disabled:bg-surface-2 disabled:text-ink-muted;
+  }
+  .dark .vnd-input {
+    @apply focus:ring-brand/30;
   }
   .vnd-textarea {
-    @apply w-full rounded-control border border-border bg-surface px-3 py-2 text-[14px] leading-6
-      text-ink placeholder:text-ink-muted focus:border-accent focus:outline-none
-      focus:ring-2 focus:ring-accent/15;
+    @apply w-full rounded-control border border-border bg-surface px-3 py-2.5 text-[14px] leading-6
+      text-ink placeholder:text-ink-muted transition-colors
+      focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/20;
   }
   .vnd-select {
     @apply vnd-input appearance-none pr-9;
-    /* Chevron rendered as an inline SVG so no icon font or JS is needed. */
-    background-image: url("data:image/svg+xml;charset=utf-8,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%23475569' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+    background-image: url("data:image/svg+xml;charset=utf-8,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%2394a3b8' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
     background-repeat: no-repeat;
     background-position: right 10px center;
     background-size: 16px 16px;
@@ -130,7 +222,7 @@
     @apply w-full border-collapse text-[14px];
   }
   .vnd-table thead th {
-    @apply sticky top-0 z-10 border-b border-border bg-canvas px-4 py-2.5 text-left
+    @apply sticky top-0 z-10 border-b border-border bg-surface-2 px-4 py-2.5 text-left
       text-label uppercase text-ink-secondary;
   }
   .vnd-table thead th.num {
@@ -140,7 +232,7 @@
     @apply border-b border-border px-4 py-3 align-middle text-ink-secondary;
   }
   .vnd-table tbody tr {
-    @apply transition-colors duration-100 hover:bg-canvas;
+    @apply transition-colors duration-100 hover:bg-surface-2;
   }
   .vnd-table tbody tr:last-child td {
     @apply border-b-0;
@@ -152,52 +244,95 @@
 
   /* ---- Status pills --------------------------------------------------- */
   .vnd-pill {
-    @apply inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5
-      text-[11px] font-medium uppercase tracking-wider;
+    @apply inline-flex items-center gap-1.5 rounded-pill border px-2 py-0.5
+      text-[11px] font-semibold uppercase tracking-wider;
   }
   .vnd-pill-neutral {
-    @apply vnd-pill border-border bg-canvas text-ink-secondary;
+    @apply vnd-pill border-border bg-surface-2 text-ink-secondary;
   }
   .vnd-pill-accent {
-    @apply vnd-pill border-accent/20 bg-accent-soft text-accent;
+    @apply vnd-pill border-brand/25 bg-brand/10 text-brand;
   }
   .vnd-pill-success {
-    @apply vnd-pill border-success-border bg-success-soft text-success;
+    @apply vnd-pill border-success/25 bg-success/10 text-success;
   }
   .vnd-pill-warning {
-    @apply vnd-pill border-warning-border bg-warning-soft text-warning;
+    @apply vnd-pill border-warning/25 bg-warning/10 text-warning;
   }
   .vnd-pill-danger {
-    @apply vnd-pill border-danger-border bg-danger-soft text-danger;
+    @apply vnd-pill border-danger/25 bg-danger/10 text-danger;
+  }
+
+  /* ---- Badges --------------------------------------------------------- */
+  .vnd-badge {
+    @apply inline-flex items-center gap-1 rounded-control border border-border bg-surface-2
+      px-2 py-0.5 text-[11px] font-medium text-ink-secondary;
+  }
+  .vnd-badge-verified {
+    @apply vnd-badge border-success/30 bg-success/10 text-success;
   }
 
   /* ---- Skeletons ------------------------------------------------------ */
   .vnd-skeleton {
-    @apply relative overflow-hidden rounded bg-slate-100;
+    @apply relative overflow-hidden rounded bg-surface-2;
   }
   .vnd-skeleton::after {
     content: '';
     @apply absolute inset-0 -translate-x-full;
-    background-image: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.65), transparent);
+    background-image: linear-gradient(
+      90deg,
+      transparent,
+      rgb(var(--c-border) / 0.4),
+      transparent
+    );
     animation: shimmer 1.4s infinite;
   }
 
   /* ---- Sidebar nav ---------------------------------------------------- */
   .vnd-nav-item {
     @apply relative flex h-9 items-center gap-2.5 rounded-control px-3 text-[13px] font-medium
-      text-ink-secondary transition-colors hover:bg-canvas hover:text-ink;
+      text-ink-secondary transition-all duration-150 hover:bg-surface-2 hover:text-ink;
+  }
+  .dark .vnd-nav-item {
+    @apply hover:bg-surface-3;
   }
   .vnd-nav-item-active {
-    @apply bg-brand-soft text-ink;
+    @apply bg-brand/10 text-ink;
   }
   .vnd-nav-item-active::before {
     content: '';
-    @apply absolute -left-3 top-1/2 h-5 w-[3px] -translate-y-1/2 rounded-r bg-accent;
+    @apply absolute -left-3 top-1/2 h-5 w-[3px] -translate-y-1/2 rounded-r bg-brand;
+  }
+
+  /* ---- AI accents ----------------------------------------------------- */
+  .vnd-ai-gradient {
+    background: linear-gradient(135deg, rgb(var(--c-brand)) 0%, rgb(var(--c-accent)) 100%);
+  }
+  .vnd-ai-glow {
+    background: linear-gradient(135deg, rgb(var(--c-brand)) 0%, rgb(var(--c-accent)) 100%);
+    box-shadow: 0 4px 16px -6px rgb(var(--c-brand) / 0.5);
+  }
+  .vnd-ai-text {
+    background: linear-gradient(120deg, rgb(var(--c-brand)) 0%, rgb(var(--c-accent)) 100%);
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
   }
 }
 
 @keyframes shimmer {
   100% {
     transform: translateX(100%);
+  }
+}
+
+/* Respect reduced motion */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
   }
 }

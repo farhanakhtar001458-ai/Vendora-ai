@@ -54,6 +54,11 @@ class Settings(BaseSettings):
     # --- Uploads / limits ------------------------------------------------
     max_upload_mb: int = 10
     rate_limit_per_minute: int = 240
+    # Stricter per-IP ceiling for auth endpoints (brute-force protection).
+    auth_rate_limit_per_minute: int = 15
+    # Hard cap on request body size for non-multipart requests (DoS guard).
+    # Multipart uploads are capped at `max_upload_mb + 1 MB` of overhead instead.
+    max_body_mb: int = 1
     default_currency: str = "INR"
 
     # --- AI --------------------------------------------------------------
@@ -83,6 +88,15 @@ class Settings(BaseSettings):
 
     # --- Inbound email ---------------------------------------------------
     inbound_email_secret: str = "dev-inbound-email-secret"
+
+    # --- AI phone agent (telephony transport) ----------------------------
+    # The AI parts (script, summary, extraction) run on the real LLM client.
+    # The actual voice transport is delegated to a telephony provider; leave
+    # these empty until a provider (e.g. Twilio) is configured.
+    telephony_provider: str = ""
+    twilio_account_sid: str = ""
+    twilio_auth_token: str = ""
+    twilio_from_number: str = ""
 
     # --- Object storage --------------------------------------------------
     s3_endpoint_url: str = ""
@@ -139,6 +153,16 @@ class Settings(BaseSettings):
     @property
     def max_upload_bytes(self) -> int:
         return self.max_upload_mb * 1024 * 1024
+
+    @property
+    def max_body_bytes(self) -> int:
+        """Hard cap for non-multipart request bodies."""
+        return self.max_body_mb * 1024 * 1024
+
+    @property
+    def multipart_body_bytes(self) -> int:
+        """Cap for multipart/form-data bodies: one upload + form overhead."""
+        return self.max_upload_bytes + (1024 * 1024)
 
     @property
     def sync_database_url(self) -> str:

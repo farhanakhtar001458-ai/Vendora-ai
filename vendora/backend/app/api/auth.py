@@ -29,6 +29,7 @@ from app.auth.security import (
     create_refresh_token,
     decode_token,
     hash_password,
+    needs_rehash,
     verify_password,
 )
 from app.config import settings
@@ -54,6 +55,13 @@ router = APIRouter(prefix="/auth", tags=["auth"])
 org_router = APIRouter(prefix="/org", tags=["organization"])
 
 _ACCESS_COOKIE_MAX_AGE = 60 * 60 * 24 * 7  # refresh-window; access token itself expires sooner
+_REFRESH_COOKIE_NAME = "vendora_refresh_token"
+_COOKIE_COMMON = {
+    "httponly": True,
+    "secure": settings.is_production,
+    "samesite": "lax",
+    "path": "/",
+}
 
 
 def _client_ip(request: Request) -> str | None:
@@ -68,17 +76,27 @@ def _set_session_cookie(response: Response, access_token: str, request: Request)
         key=ACCESS_COOKIE_NAME,
         value=access_token,
         max_age=_ACCESS_COOKIE_MAX_AGE,
-        httponly=True,
-        secure=settings.is_production,
-        samesite="lax",
-        path="/",
+        **_COOKIE_COMMON,
+    )
+
+
+def _set_refresh_cookie(response: Response, refresh_token: str, request: Request) -> None:
+    response.set_cookie(
+        key=_REFRESH_COOKIE_NAME,
+        value=refresh_token,
+        max_age=_ACCESS_COOKIE_MAX_AGE,
+        **_COOKIE_COMMON,
     )
 
 
 def _issue_session(user: User, org: Organization, response: Response, request: Request) -> AuthSession:
     access_token = create_access_token(user_id=user.id, org_id=user.org_id, role=user.role.value)
     refresh_token = create_refresh_token(user_id=user.id, org_id=user.org_id, role=user.role.value)
+    # Both tokens travel as HttpOnly cookies, so client-side JavaScript (and
+    # therefore any XSS payload) never sees them. The tokens are still returned
+    # in the body for API clients that prefer Bearer auth.
     _set_session_cookie(response, access_token, request)
+    _set_refresh_cookie(response, refresh_token, request)
     return AuthSession(
         access_token=access_token,
         refresh_token=refresh_token,
@@ -176,6 +194,11 @@ async def login(
     if not user.is_active:
         raise VendoraHTTPError(403, "This account has been deactivated", code="USER_INACTIVE")
 
+    # Lift legacy hashes (e.g. an older bcrypt cost, or Argon2 after switching
+    # schemes) to the configured scheme on the next successful login.
+    if needs_rehash(user.password_hash):
+        user.password_hash = hash_password(payload.password)
+
     organization = (
         await db.execute(select(Organization).where(Organization.id == user.org_id))
     ).scalar_one_or_none()
@@ -237,8 +260,14 @@ async def refresh(
 
 @router.post("/logout", response_model=OkResponse)
 async def logout(response: Response) -> OkResponse:
-    response.delete_cookie(ACCESS_COOKIE_NAME, path="/")
-    response.delete_cookie("vendora_refresh_token", path="/")
+    for key in (ACCESS_COOKIE_NAME, _REFRESH_COOKIE_NAME):
+        response.delete_cookie(
+            key,
+            path="/",
+            httponly=True,
+            secure=settings.is_production,
+            samesite="lax",
+        )
     return OkResponse(ok=True)
 
 

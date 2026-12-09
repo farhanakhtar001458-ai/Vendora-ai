@@ -16,6 +16,7 @@ import logging
 import random
 import re
 import time
+from collections.abc import AsyncIterator
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -277,6 +278,80 @@ async def health_check() -> dict[str, Any]:
     }
 
 
+async def stream_text(
+    *,
+    system_prompt: str,
+    user_prompt: str,
+    mock_response: str | None = None,
+) -> AsyncIterator[str]:
+    """Stream plain-text completions from the configured model.
+
+    Used by the AI assistant chat endpoint. Gemini streams via
+    `streamGenerateContent?alt=sse`; in mock mode the (deterministic)
+    `mock_response` is chunked so the UI can exercise the full streaming
+    animation with zero network calls.
+    """
+    if is_mock_mode():
+        text = mock_response or "I'm running in mock mode right now — connect a real AI provider to enable live responses."
+        for i in range(0, len(text), 24):
+            yield text[i : i + 24]
+            await asyncio.sleep(0.02)
+        return
+
+    if provider() == "gemini" and not settings.gemini_api_key:
+        raise LLMError("GEMINI_API_KEY is not configured; refusing to fall back to mock AI")
+    if provider() == "openai" and not settings.openai_api_key:
+        raise LLMError("OPENAI_API_KEY is not configured; refusing to fall back to mock AI")
+
+    timeout = httpx.Timeout(settings.ai_timeout_seconds, connect=10.0)
+    async with httpx.AsyncClient(timeout=timeout) as client:
+        if provider() == "openai":
+            payload = _openai_payload(system_prompt=system_prompt, user_prompt=user_prompt, images=None)
+            async with client.stream(
+                "POST", f"{OPENAI_BASE}/chat/completions", json=payload
+            ) as response:
+                if response.status_code >= 400:
+                    body = await response.aread()
+                    raise LLMError(f"OpenAI error {response.status_code}: {body[:300]!r}")
+                async for line in response.aiter_lines():
+                    if not line or not line.startswith("data: "):
+                        continue
+                    data = line[len("data: "):]
+                    if data == "[DONE]":
+                        return
+                    try:
+                        chunk = json.loads(data)
+                        delta = chunk["choices"][0].get("delta", {}).get("content") or ""
+                    except (KeyError, IndexError, TypeError, ValueError):
+                        continue
+                    if delta:
+                        yield delta
+            return
+
+        payload = _gemini_payload(system_prompt=system_prompt, user_prompt=user_prompt, images=None)
+        payload.pop("generationConfig", None)
+        async with client.stream(
+            "POST",
+            f"{GEMINI_BASE}/{model_name()}:streamGenerateContent",
+            params={"key": settings.gemini_api_key, "alt": "sse"},
+            json=payload,
+        ) as response:
+            if response.status_code >= 400:
+                body = await response.aread()
+                raise LLMError(f"Gemini error {response.status_code}: {body[:300]!r}")
+            async for line in response.aiter_lines():
+                if not line or not line.startswith("data: "):
+                    continue
+                try:
+                    chunk = json.loads(line[len("data: "):])
+                except ValueError:
+                    continue
+                parts = (chunk.get("candidates") or [{}])[0].get("content", {}).get("parts", [])
+                text = "".join(part.get("text", "") for part in parts)
+                if text:
+                    yield text
+
+
 __all__ = [
     "LLMError",
     "LLMResult",
@@ -286,4 +361,5 @@ __all__ = [
     "is_mock_mode",
     "model_name",
     "provider",
+    "stream_text",
 ]

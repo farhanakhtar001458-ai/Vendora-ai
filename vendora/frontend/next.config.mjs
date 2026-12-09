@@ -23,13 +23,44 @@ const nextConfig = {
     ];
   },
 
+  /**
+   * Security headers for every response.
+   *
+   * CSP note: the Next.js App Router emits inline flight-data scripts, so
+   * `script-src` permits 'unsafe-inline' — but every other directive is locked
+   * down (`connect-src 'self'` blocks data exfiltration, `frame-ancestors
+   * 'none'` blocks clickjacking, `object-src 'none'` blocks plugin abuse).
+   */
   async headers() {
     return [
       {
         source: '/(.*)',
         headers: [
           { key: 'X-Content-Type-Options', value: 'nosniff' },
+          { key: 'X-Frame-Options', value: 'DENY' },
           { key: 'Referrer-Policy', value: 'strict-origin-when-cross-origin' },
+          { key: 'Permissions-Policy', value: 'geolocation=(), microphone=(), camera=()' },
+          { key: 'Cross-Origin-Opener-Policy', value: 'same-origin' },
+          {
+            key: 'Strict-Transport-Security',
+            value: 'max-age=63072000; includeSubDomains',
+          },
+          {
+            key: 'Content-Security-Policy',
+            value: [
+              "default-src 'self'",
+              "script-src 'self' 'unsafe-inline'",
+              "style-src 'self' 'unsafe-inline'",
+              "img-src 'self' data: blob:",
+              "font-src 'self' data:",
+              "connect-src 'self'",
+              "frame-ancestors 'none'",
+              "object-src 'none'",
+              "base-uri 'self'",
+              "form-action 'self'",
+              "manifest-src 'self'",
+            ].join('; '),
+          },
         ],
       },
     ];

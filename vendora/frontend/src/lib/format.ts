@@ -62,6 +62,14 @@ export function formatDateTime(value: string | null | undefined): string {
   }).format(date);
 }
 
+export function formatDuration(totalSeconds: number | null | undefined): string {
+  const seconds = Math.max(0, Math.floor(totalSeconds ?? 0));
+  const minutes = Math.floor(seconds / 60);
+  const remaining = seconds % 60;
+  if (minutes === 0) return `${remaining}s`;
+  return `${minutes}m ${remaining.toString().padStart(2, '0')}s`;
+}
+
 export function relativeTime(value: string | null | undefined): string {
   if (!value) return '—';
   const date = new Date(value).getTime();

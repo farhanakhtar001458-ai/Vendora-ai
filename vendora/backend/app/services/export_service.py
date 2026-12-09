@@ -16,6 +16,7 @@ from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
 from openpyxl.utils import get_column_letter
 
 from app.schemas.rfq import ComparisonOut
+from app.utils import utcnow
 
 ExportFormat = Literal["csv", "xlsx"]
 
@@ -177,7 +178,7 @@ def export_rfq_comparison(comparison: ComparisonOut, *, fmt: ExportFormat = "csv
     """Return `(payload, filename, media_type)` for one RFQ's comparison matrix."""
     rfq = comparison.rfq
     rows = _comparison_rows(comparison)
-    stamp = datetime.now().strftime("%Y%m%d-%H%M")
+    stamp = utcnow().strftime("%Y%m%d-%H%M")
     base = f"vendora-{rfq.rfq_code.lower()}-comparison"
 
     title_rows = [
@@ -234,7 +235,7 @@ def export_purchase_orders(
             ]
         )
 
-    stamp = datetime.now().strftime("%Y%m%d-%H%M")
+    stamp = utcnow().strftime("%Y%m%d-%H%M")
     title_rows = [
         ["Vendora — Purchase order register"],
         ["Currency", currency],
@@ -288,7 +289,7 @@ def export_rfqs(rfqs: list[dict[str, Any]], *, fmt: ExportFormat = "csv") -> tup
         ]
         for rfq in rfqs
     ]
-    stamp = datetime.now().strftime("%Y%m%d-%H%M")
+    stamp = utcnow().strftime("%Y%m%d-%H%M")
     if fmt == "xlsx":
         return (
             _xlsx_bytes(headers, rows, sheet_title="RFQs", money_columns={9}),

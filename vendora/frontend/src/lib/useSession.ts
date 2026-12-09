@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { api, cachedOrg, cachedUser, clearSession, getAccessToken, storeSession } from '@/lib/api';
+import { api, cachedOrg, cachedUser, clearSession, SESSION_ORG_KEY, SESSION_USER_KEY, storeSession } from '@/lib/api';
 import type { Organization, User } from '@/types/api';
 
 export interface SessionState {
@@ -29,20 +29,14 @@ export function useSession(options?: { requireAuth?: boolean }): SessionState {
   const [ready, setReady] = useState(false);
 
   const refresh = useCallback(async () => {
-    if (!getAccessToken()) {
-      setUser(null);
-      setOrg(null);
-      setLoading(false);
-      setReady(true);
-      if (requireAuth) router.replace('/login');
-      return;
-    }
+    // Authentication state lives in HttpOnly cookies, which JavaScript cannot
+    // read — so we always verify against /auth/me and let the response decide.
     try {
       const me = await api.me();
       setUser(me.user);
       setOrg(me.organization);
-      window.localStorage.setItem('vendora.user', JSON.stringify(me.user));
-      window.localStorage.setItem('vendora.org', JSON.stringify(me.organization));
+      window.localStorage.setItem(SESSION_USER_KEY, JSON.stringify(me.user));
+      window.localStorage.setItem(SESSION_ORG_KEY, JSON.stringify(me.organization));
     } catch (error) {
       const status = (error as { status?: number }).status;
       if (status === 401 || status === 403) {
