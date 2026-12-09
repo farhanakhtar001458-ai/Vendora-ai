@@ -37,6 +37,8 @@ from sqlalchemy.types import JSON
 from app.db import Base, TimestampMixin
 from app.enums import (
     AuditAction,
+    CallSpeaker,
+    CallStatus,
     DispatchChannel,
     DispatchStatus,
     NegotiationStatus,
@@ -357,6 +359,86 @@ class PurchaseOrder(Base, TimestampMixin):
     )
 
 
+class CallSession(Base):
+    """An AI phone-call session with a vendor.
+
+    The AI-generated script, live transcript, call summary and extracted
+    quotation are all real backend state driven by the real LLM client. The
+    actual voice transport is delegated to a telephony provider (see
+    `app.integrations.telephony`); until one is configured the session is
+    created and managed locally with an explicit "provider not configured"
+    status so nothing is simulated silently.
+    """
+
+    __tablename__ = "call_sessions"
+
+    id: Mapped[uuid.UUID] = uuid_pk()
+    org_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("organizations.id", ondelete="CASCADE"), nullable=False
+    )
+    vendor_id: Mapped[uuid.UUID] = mapped_column(nullable=False)
+    status: Mapped[CallStatus] = enum_column(CallStatus, "call_status")
+    script: Mapped[str | None] = mapped_column(Text)
+    summary: Mapped[str | None] = mapped_column(Text)
+    extracted_quote: Mapped[dict[str, Any]] = mapped_column(JSONVariant, nullable=False, default=dict)
+    negotiation_status: Mapped[str] = mapped_column(String(32), nullable=False, default="IDLE")
+    duration_seconds: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    provider: Mapped[str] = mapped_column(String(32), nullable=False, default="unconfigured")
+    provider_call_id: Mapped[str | None] = mapped_column(String(120))
+    error: Mapped[str | None] = mapped_column(Text)
+    started_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
+    ended_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    created_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+
+    vendor: Mapped[Vendor] = relationship(lazy="selectin", overlaps="rfq,winning_quote")
+    transcripts: Mapped[list[CallTranscript]] = relationship(
+        back_populates="call", cascade="all, delete-orphan", lazy="selectin"
+    )
+
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["vendor_id", "org_id"],
+            ["vendors.id", "vendors.org_id"],
+            ondelete="CASCADE",
+            name="fk_call_sessions_vendor_id_org",
+        ),
+        UniqueConstraint("id", "org_id", name="uq_call_sessions_id_org_id"),
+        Index("ix_call_sessions_org_id", "org_id"),
+        Index("ix_call_sessions_org_status", "org_id", "status"),
+    )
+
+
+class CallTranscript(Base):
+    """One spoken turn in a call session (real transcript segments)."""
+
+    __tablename__ = "call_transcripts"
+
+    id: Mapped[uuid.UUID] = uuid_pk()
+    org_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("organizations.id", ondelete="CASCADE"), nullable=False
+    )
+    call_id: Mapped[uuid.UUID] = mapped_column(nullable=False)
+    speaker: Mapped[CallSpeaker] = enum_column(CallSpeaker, "call_speaker")
+    content: Mapped[str] = mapped_column(Text, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
+
+    call: Mapped[CallSession] = relationship(back_populates="transcripts")
+
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["call_id", "org_id"],
+            ["call_sessions.id", "call_sessions.org_id"],
+            ondelete="CASCADE",
+            name="fk_call_transcripts_call_id_org",
+        ),
+        Index("ix_call_transcripts_call_id", "call_id"),
+    )
+
+
 class AuditLog(Base):
     __tablename__ = "audit_logs"
 
@@ -392,5 +474,7 @@ __all__ = [
     "Quote",
     "NegotiationDraft",
     "PurchaseOrder",
+    "CallSession",
+    "CallTranscript",
     "AuditLog",
 ]

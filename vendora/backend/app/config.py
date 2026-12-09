@@ -89,6 +89,15 @@ class Settings(BaseSettings):
     # --- Inbound email ---------------------------------------------------
     inbound_email_secret: str = "dev-inbound-email-secret"
 
+    # --- AI phone agent (telephony transport) ----------------------------
+    # The AI parts (script, summary, extraction) run on the real LLM client.
+    # The actual voice transport is delegated to a telephony provider; leave
+    # these empty until a provider (e.g. Twilio) is configured.
+    telephony_provider: str = ""
+    twilio_account_sid: str = ""
+    twilio_auth_token: str = ""
+    twilio_from_number: str = ""
+
     # --- Object storage --------------------------------------------------
     s3_endpoint_url: str = ""
     s3_bucket: str = ""

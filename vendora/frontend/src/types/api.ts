@@ -354,3 +354,66 @@ export interface ApiErrorBody {
   code?: string;
   fields?: Record<string, string> | null;
 }
+
+/* ---- AI assistant ------------------------------------------------------- */
+
+export interface AssistantMessage {
+  role: 'user' | 'assistant';
+  content: string;
+}
+
+export interface VendorBrief {
+  id: string;
+  company_name: string;
+  category: string | null;
+  city: string | null;
+  rating: number;
+  avg_delivery_days: number;
+  contact_name: string | null;
+}
+
+export interface ComparisonEntry {
+  vendor_name: string;
+  rating: number;
+  strengths: string[];
+  considerations: string[];
+  recommendation: string;
+}
+
+export interface VendorComparison {
+  summary: string;
+  table: ComparisonEntry[];
+  best_for?: string;
+}
+
+/* ---- AI phone agent ---------------------------------------------------- */
+
+export type CallStatus = 'QUEUED' | 'RINGING' | 'ACTIVE' | 'COMPLETED' | 'FAILED' | 'CANCELLED';
+
+export interface CallSession {
+  id: string;
+  vendor_id: string;
+  vendor_name: string;
+  vendor_rating: number;
+  status: CallStatus;
+  script: string | null;
+  summary: string | null;
+  extracted_quote: Record<string, unknown>;
+  negotiation_status: string;
+  duration_seconds: number;
+  provider: string;
+  error: string | null;
+  started_at: string;
+  ended_at: string | null;
+  transcript_count: number;
+}
+
+export interface CallDetail extends CallSession {
+  transcripts: Array<{ speaker: 'AI' | 'VENDOR' | 'SYSTEM'; content: string; created_at: string }>;
+}
+
+export interface CallProviderStatus {
+  ok: boolean;
+  provider: string;
+  configured: boolean;
+}

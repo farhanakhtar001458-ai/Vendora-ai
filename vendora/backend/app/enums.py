@@ -66,6 +66,21 @@ class Tone(str, enum.Enum):
     HINGLISH = "HINGLISH"
 
 
+class CallStatus(str, enum.Enum):
+    QUEUED = "QUEUED"
+    RINGING = "RINGING"
+    ACTIVE = "ACTIVE"
+    COMPLETED = "COMPLETED"
+    FAILED = "FAILED"
+    CANCELLED = "CANCELLED"
+
+
+class CallSpeaker(str, enum.Enum):
+    AI = "AI"
+    VENDOR = "VENDOR"
+    SYSTEM = "SYSTEM"
+
+
 class AuditAction(str, enum.Enum):
     ORG_REGISTERED = "ORG_REGISTERED"
     USER_LOGIN = "USER_LOGIN"
@@ -91,3 +106,6 @@ class AuditAction(str, enum.Enum):
     PO_CANCELLED = "PO_CANCELLED"
     PO_PDF_GENERATED = "PO_PDF_GENERATED"
     EXPORT_REQUESTED = "EXPORT_REQUESTED"
+    CALL_STARTED = "CALL_STARTED"
+    CALL_COMPLETED = "CALL_COMPLETED"
+    CALL_CANCELLED = "CALL_CANCELLED"

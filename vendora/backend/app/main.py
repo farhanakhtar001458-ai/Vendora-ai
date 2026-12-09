@@ -193,6 +193,8 @@ def create_app() -> FastAPI:
         ("app.api.auth", "router", f"{API}"),
         ("app.api.auth", "org_router", f"{API}"),
         ("app.api.audit", "router", f"{API}"),
+        ("app.api.assistant", "router", f"{API}"),
+        ("app.api.calls", "router", f"{API}"),
         ("app.api.vendors", "router", f"{API}"),
         ("app.api.rfqs", "router", f"{API}"),
         ("app.api.quotes", "router", f"{API}"),

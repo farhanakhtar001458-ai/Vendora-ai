@@ -17,6 +17,10 @@
 import type {
   AuditLog,
   AuthSession,
+  CallDetail,
+  CallProviderStatus,
+  CallSession,
+  CallStatus,
   Comparison,
   DashboardSummary,
   ListEnvelope,
@@ -33,6 +37,7 @@ import type {
   User,
   UserRole,
   Vendor,
+  VendorComparison,
 } from '@/types/api';
 
 export const SESSION_USER_KEY = 'vendora.user';
@@ -250,6 +255,59 @@ export async function requestBlob(path: string, query?: RequestOptions['query'])
   return res.blob();
 }
 
+/**
+ * Stream an SSE endpoint (AI assistant chat). Calls `onDelta` for each token
+ * chunk and resolves with the final metadata once the stream closes.
+ */
+export async function streamSse<T>(
+  path: string,
+  body: unknown,
+  onDelta: (delta: string) => void,
+  signal?: AbortSignal,
+): Promise<T> {
+  const res = await fetch(buildUrl(path), {
+    method: 'POST',
+    credentials: 'same-origin',
+    headers: { 'Content-Type': 'application/json', Accept: 'text/event-stream' },
+    body: JSON.stringify(body),
+    signal,
+    cache: 'no-store',
+  });
+  if (!res.ok || !res.body) {
+    throw await parseError(res);
+  }
+  const reader = res.body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = '';
+  let final: T = {} as T;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    buffer += decoder.decode(value, { stream: true });
+    const events = buffer.split('\n\n');
+    buffer = events.pop() ?? '';
+    for (const event of events) {
+      for (const line of event.split('\n')) {
+        if (!line.startsWith('data: ')) continue;
+        try {
+          const payload = JSON.parse(line.slice(6)) as {
+            delta?: string;
+            done?: boolean;
+            matched_vendors?: number;
+            error?: string;
+          };
+          if (payload.delta) onDelta(payload.delta);
+          if (payload.done) final = { ...final, ...payload } as T;
+          if (payload.error) throw new ApiError(502, payload.error, 'ASSISTANT_ERROR');
+        } catch (err) {
+          if (err instanceof ApiError) throw err;
+        }
+      }
+    }
+  }
+  return final;
+}
+
 /* -------------------------------------------------------------------------- */
 /* Typed endpoint groups                                                      */
 /* -------------------------------------------------------------------------- */
@@ -313,6 +371,7 @@ export const api = {
   /* ---- vendors ---- */
   listVendors: (query?: { search?: string; category?: string; include_archived?: boolean; limit?: number; offset?: number }) =>
     request<ListEnvelope<Vendor>>('/vendors', { query }),
+  getVendor: (id: string) => request<Vendor>(`/vendors/${id}`),
   createVendor: (payload: VendorPayload) => request<Vendor>('/vendors', { method: 'POST', body: payload }),
   updateVendor: (id: string, payload: Partial<VendorPayload>) =>
     request<Vendor>(`/vendors/${id}`, { method: 'PATCH', body: payload }),
@@ -403,6 +462,28 @@ export const api = {
       method: 'POST',
       body: payload,
     }),
+
+  /* ---- AI assistant ---- */
+  assistantCompare: (payload: { vendor_ids: string[]; context?: string | null }) =>
+    request<{ ok: boolean; comparison: VendorComparison; vendor_count: number }>(
+      '/assistant/compare',
+      { method: 'POST', body: payload },
+    ),
+
+  /* ---- AI phone agent ---- */
+  listCalls: (query?: { status?: CallStatus; limit?: number; offset?: number }) =>
+    request<ListEnvelope<CallSession>>('/calls', { query }),
+  callProvider: () => request<CallProviderStatus>('/calls/provider'),
+  startCall: (payload: { vendor_id: string; context?: string | null }) =>
+    request<CallSession>('/calls/start', { method: 'POST', body: payload }),
+  getCall: (id: string) => request<CallDetail>(`/calls/${id}`),
+  addTranscript: (id: string, payload: { speaker: 'AI' | 'VENDOR' | 'SYSTEM'; content: string }) =>
+    request<{ ok: boolean; segment: { speaker: string; content: string }; status: CallStatus }>(
+      `/calls/${id}/transcript`,
+      { method: 'POST', body: payload },
+    ),
+  completeCall: (id: string) => request<CallSession>(`/calls/${id}/complete`, { method: 'POST', body: {} }),
+  cancelCall: (id: string) => request<CallSession>(`/calls/${id}/cancel`, { method: 'POST', body: {} }),
 
   /* ---- meta ---- */
   meta: () => request<ApiMeta>('/meta', { auth: false }),
