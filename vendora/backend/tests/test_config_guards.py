@@ -61,5 +61,10 @@ def test_webhook_secrets_must_be_real():
 
 
 def test_email_provider_required():
-    problems = _settings(resend_api_key="", smtp_host="").assert_production_safe()
+    problems = _settings(resend_api_key="", brevo_api_key="", smtp_host="").assert_production_safe()
     assert any("RESEND_API_KEY" in problem for problem in problems)
+
+
+def test_brevo_api_key_is_a_valid_production_email_provider():
+    problems = _settings(resend_api_key="", brevo_api_key="xkeysib-example", smtp_host="").assert_production_safe()
+    assert not any("email" in problem.lower() for problem in problems)
