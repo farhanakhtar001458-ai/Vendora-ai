@@ -82,6 +82,7 @@ class Settings(BaseSettings):
 
     # --- Email -----------------------------------------------------------
     resend_api_key: str = ""
+    brevo_api_key: str = ""
     email_from: str = "Vendora Procurement <rfq@vendora.local>"
     smtp_host: str = ""
     smtp_port: int = 587
@@ -208,8 +209,10 @@ class Settings(BaseSettings):
         ):
             if not value or value.startswith("dev-") or len(value) < 24:
                 errors.append(f"{name} must be a random value of at least 24 characters")
-        if not (self.resend_api_key or self.smtp_host):
-            errors.append("Configure RESEND_API_KEY or SMTP_HOST to send RFQs in production")
+        if not (self.resend_api_key or self.brevo_api_key or self.smtp_host):
+            errors.append(
+                "Configure RESEND_API_KEY, BREVO_API_KEY, or SMTP_HOST to send RFQs in production"
+            )
         return errors
 
 
