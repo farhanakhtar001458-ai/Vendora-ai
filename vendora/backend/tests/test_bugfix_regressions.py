@@ -200,6 +200,23 @@ class TestAuditAndLifecycleFixes:
         assert updated["status"] == "SHORTLISTED"
         assert updated["vendor_name"] == fetched["vendor_name"]
 
+    async def test_parsed_quote_preserves_zero_delivery_days(
+        self, client: AsyncClient, buyer_headers: dict[str, str], rfq_payload: dict, vendor_ids: list[str]
+    ) -> None:
+        rfq = (await client.post("/api/v1/rfqs", headers=buyer_headers, json=rfq_payload)).json()
+        response = await client.post(
+            "/api/v1/quotes/ingest-text",
+            headers=buyer_headers,
+            json={
+                "rfq_id": rfq["id"],
+                "vendor_id": vendor_ids[0],
+                "raw_text": "Rate Rs 80/kg, freight 100, GST 18%, delivery 0 days, credit 30 days.",
+                "source_channel": "WHATSAPP",
+            },
+        )
+        assert response.status_code == 201, response.text
+        assert response.json()["delivery_days"] == 0
+
     async def test_po_cancel_resets_quote_and_blocks_cancelling_issued_po(
         self,
         client: AsyncClient,
