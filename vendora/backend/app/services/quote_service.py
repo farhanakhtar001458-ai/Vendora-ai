@@ -181,6 +181,10 @@ async def persist_parsed_quote(
     confidence = Decimal(str(getattr(parsed, "confidence_score", 0) or 0))
 
     quantity = _parsed_quantity(parsed, rfq)
+    parsed_delivery_days = getattr(parsed, "delivery_days", None)
+    delivery_days = (
+        rfq_days_default(rfq) if parsed_delivery_days is None else int(parsed_delivery_days)
+    )
     parse_failed = unit_price is None or Decimal(str(unit_price)) <= 0
     if parse_failed:
         unit_price = Decimal("0.01")  # keep the row valid; flagged as PARSING_FAILED
@@ -208,7 +212,7 @@ async def persist_parsed_quote(
         freight_cost=Decimal(str(freight)).quantize(Decimal("0.01")),
         total_landed_cost=landed,
         credit_days=int(getattr(parsed, "credit_days", 0) or 0),
-        delivery_days=int(getattr(parsed, "delivery_days", 0) or rfq_days_default(rfq)),
+        delivery_days=delivery_days,
         quantity=quantity,
         validity_date=getattr(parsed, "validity_date", None),
         ai_score=Decimal("0.00"),
